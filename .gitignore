@@ -1,0 +1,16 @@
+# Build artifacts
+build/
+*.apk
+*.idsig
+*.dex
+*.class
+
+# Signing key (keep private!)
+signing/
+
+# Freebuff metadata
+.freebuff/
+
+# Misc
+dashboard.png
+*.log
