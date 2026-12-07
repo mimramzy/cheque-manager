@@ -115,7 +115,15 @@ public class Reminders {
                     String text = payee + (amount.isEmpty() ? "" : " · " + amount + " " + currency);
                     PendingIntent pi = pending(ctx, code, title, text, item.optString("id", ""));
                     try {
-                        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggers[n], pi);
+                        boolean exact = true;
+                        if (Build.VERSION.SDK_INT >= 31) {
+                            exact = am.canScheduleExactAlarms();
+                        }
+                        if (exact) {
+                            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggers[n], pi);
+                        } else {
+                            am.set(AlarmManager.RTC_WAKEUP, triggers[n], pi);
+                        }
                         codes.add(String.valueOf(code));
                     } catch (Exception e) { /* ignore one bad alarm */ }
                 }
@@ -155,7 +163,10 @@ public class Reminders {
         if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
         PendingIntent pi = PendingIntent.getBroadcast(ctx, code, intent, flags);
         try {
-            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger, pi);
+            boolean exact = true;
+            if (Build.VERSION.SDK_INT >= 31) exact = am.canScheduleExactAlarms();
+            if (exact) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger, pi);
+            else am.set(AlarmManager.RTC_WAKEUP, trigger, pi);
         } catch (Exception e) { /* ignore */ }
     }
 }

@@ -14,6 +14,11 @@ public class BiometricGate {
     public static boolean canAuthenticate(Context context) {
         if (Build.VERSION.SDK_INT < 28) return false;
         try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                android.hardware.biometrics.BiometricManager bm =
+                    (android.hardware.biometrics.BiometricManager) context.getSystemService(Context.BIOMETRIC_SERVICE);
+                return bm != null && bm.canAuthenticate(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_WEAK) == android.hardware.biometrics.BiometricManager.BIOMETRIC_SUCCESS;
+            }
             FingerprintManager manager = (FingerprintManager) context.getSystemService(Context.FINGERPRINT_SERVICE);
             return manager != null && manager.isHardwareDetected() && manager.hasEnrolledFingerprints();
         } catch (Exception e) {
