@@ -11,6 +11,10 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Typeface;
+import android.graphics.pdf.PdfDocument;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -33,6 +37,7 @@ import org.json.JSONObject;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -56,7 +61,17 @@ public class MainActivity extends Activity {
     private static final int REQ_FILE_CHOOSER = 1002;
     private static final int REQ_CAPTURE = 1004;
     private static final int REQ_NOTIFICATIONS = 2001;
+    private static final int REQ_STORAGE = 2002;
     private static final String PREFS = "cheque_store";
+    private static final int PDF_PAGE_W = 595;
+    private static final int PDF_PAGE_H = 842;
+    private static final int PDF_MARGIN = 36;
+    private static final int PDF_CONTENT_W = PDF_PAGE_W - PDF_MARGIN * 2;
+    private static final int PDF_ROW_H = 26;
+    private static final int COL_PAYEE = PDF_MARGIN + 76;
+    private static final int COL_AMOUNT = PDF_MARGIN + 244;
+    private static final int COL_STATUS = PDF_MARGIN + 332;
+    private static final int COL_BANK = PDF_MARGIN + 404;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -189,6 +204,7 @@ public class MainActivity extends Activity {
 
         Reminders.ensureChannel(this);
         askNotificationPermission();
+        askStoragePermission();
         SharedPreferences prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         String data = prefs.getString("data", "");
         if (!data.isEmpty()) {
@@ -202,6 +218,13 @@ public class MainActivity extends Activity {
             if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, REQ_NOTIFICATIONS);
             }
+        }
+    }
+
+    private void askStoragePermission() {
+        if (Build.VERSION.SDK_INT <= 28
+                && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[] { Manifest.permission.WRITE_EXTERNAL_STORAGE }, REQ_STORAGE);
         }
     }
 
@@ -442,6 +465,190 @@ public class MainActivity extends Activity {
         });
     }
 
+    private static String fitText(String text, float maxWidth, Paint paint) {
+        String value = text == null ? "" : text;
+        if (paint.measureText(value) <= maxWidth) return value;
+        String ellipsis = "…";
+        int length = value.length();
+        while (length > 0 && paint.measureText(value.substring(0, length) + ellipsis) > maxWidth) {
+            length--;
+        }
+        return value.substring(0, length) + ellipsis;
+    }
+
+    private static void drawClipped(Canvas canvas, String text, float x, float y, float maxWidth, Paint paint) {
+        canvas.drawText(fitText(text, maxWidth, paint), x, y, paint);
+    }
+
+    private static String cell(JSONArray row, int index) {
+        if (row == null) return "";
+        String value = row.optString(index, "");
+        return value == null ? "" : value;
+    }
+
+    private static byte[] buildReportPdf(String title, String subtitle, String summary, JSONArray rows) throws Exception {
+        PdfDocument document = new PdfDocument();
+        Paint normal = new Paint(Paint.ANTI_ALIAS_FLAG);
+        normal.setTypeface(Typeface.DEFAULT);
+        Paint bold = new Paint(Paint.ANTI_ALIAS_FLAG);
+        bold.setTypeface(Typeface.DEFAULT_BOLD);
+        Paint fill = new Paint();
+        fill.setColor(0xFFF3F4F6);
+        Paint rule = new Paint(Paint.ANTI_ALIAS_FLAG);
+        rule.setColor(0xFFE5E7EB);
+        rule.setStrokeWidth(0.8f);
+
+        int totalRows = rows == null ? 0 : rows.length();
+        int rowIndex = 0;
+        int pageNumber = 1;
+        do {
+            PdfDocument.PageInfo info = new PdfDocument.PageInfo.Builder(PDF_PAGE_W, PDF_PAGE_H, pageNumber).create();
+            PdfDocument.Page page = document.startPage(info);
+            Canvas canvas = page.getCanvas();
+            canvas.drawColor(0xFFFFFFFF);
+            float y = PDF_MARGIN;
+
+            if (pageNumber == 1) {
+                normal.setTypeface(Typeface.DEFAULT_BOLD);
+                normal.setTextSize(8.5f);
+                normal.setColor(0xFF6B7280);
+                canvas.drawText("CHEQUE MANAGER", PDF_MARGIN, y + 8, normal);
+                y += 22;
+                bold.setTextSize(20);
+                bold.setColor(0xFF111827);
+                canvas.drawText(title, PDF_MARGIN, y + 14, bold);
+                y += 26;
+                normal.setTypeface(Typeface.DEFAULT);
+                normal.setTextSize(10);
+                normal.setColor(0xFF374151);
+                drawClipped(canvas, subtitle, PDF_MARGIN, y, PDF_CONTENT_W, normal);
+                y += 15;
+                normal.setTextSize(9);
+                normal.setColor(0xFF6B7280);
+                drawClipped(canvas, summary, PDF_MARGIN, y, PDF_CONTENT_W, normal);
+                y += 20;
+            } else {
+                bold.setTextSize(12);
+                bold.setColor(0xFF111827);
+                canvas.drawText(title + " (continued)", PDF_MARGIN, y + 12, bold);
+                y += 24;
+            }
+
+            canvas.drawRect(PDF_MARGIN, y, PDF_MARGIN + PDF_CONTENT_W, y + PDF_ROW_H, fill);
+            bold.setTextSize(8.5f);
+            bold.setColor(0xFF4B5563);
+            canvas.drawText("DUE", PDF_MARGIN + 4, y + 16, bold);
+            canvas.drawText("PAYEE", COL_PAYEE + 4, y + 16, bold);
+            String amountHeader = "AMOUNT";
+            canvas.drawText(amountHeader, COL_STATUS - 4 - bold.measureText(amountHeader), y + 16, bold);
+            canvas.drawText("STATUS", COL_STATUS + 4, y + 16, bold);
+            canvas.drawText("BANK / NO.", COL_BANK + 4, y + 16, bold);
+            canvas.drawLine(PDF_MARGIN, y + PDF_ROW_H, PDF_MARGIN + PDF_CONTENT_W, y + PDF_ROW_H, rule);
+            y += PDF_ROW_H;
+
+            if (totalRows == 0) {
+                normal.setTypeface(Typeface.DEFAULT);
+                normal.setTextSize(10);
+                normal.setColor(0xFF6B7280);
+                canvas.drawText("No cheques match this view.", PDF_MARGIN + 4, y + 18, normal);
+                y += PDF_ROW_H;
+            } else {
+                while (rowIndex < totalRows) {
+                    if (y + PDF_ROW_H > PDF_PAGE_H - PDF_MARGIN - 24) break;
+                    JSONArray row = rows.optJSONArray(rowIndex);
+                    String due = cell(row, 0);
+                    String payee = cell(row, 1);
+                    String amount = cell(row, 2);
+                    String status = cell(row, 3);
+                    String bank = cell(row, 4);
+
+                    if (rowIndex % 2 == 1) {
+                        canvas.drawRect(PDF_MARGIN, y, PDF_MARGIN + PDF_CONTENT_W, y + PDF_ROW_H, fill);
+                    }
+                    normal.setTypeface(Typeface.DEFAULT);
+                    normal.setTextSize(9);
+                    normal.setColor(0xFF111827);
+                    drawClipped(canvas, due, PDF_MARGIN + 4, y + 17, COL_PAYEE - PDF_MARGIN - 8, normal);
+                    drawClipped(canvas, payee, COL_PAYEE + 4, y + 17, COL_AMOUNT - COL_PAYEE - 8, normal);
+                    String amountText = fitText(amount, COL_STATUS - COL_AMOUNT - 8, normal);
+                    canvas.drawText(amountText, COL_STATUS - 4 - normal.measureText(amountText), y + 17, normal);
+                    if ("Overdue".equals(status)) normal.setColor(0xFFB91C1C);
+                    else if ("Cleared".equals(status)) normal.setColor(0xFF047857);
+                    else if ("Bounced".equals(status)) normal.setColor(0xFFB45309);
+                    else if ("Cancelled".equals(status)) normal.setColor(0xFF6B7280);
+                    else normal.setColor(0xFF374151);
+                    drawClipped(canvas, status, COL_STATUS + 4, y + 17, COL_BANK - COL_STATUS - 8, normal);
+                    normal.setColor(0xFF6B7280);
+                    drawClipped(canvas, bank, COL_BANK + 4, y + 17, PDF_MARGIN + PDF_CONTENT_W - COL_BANK - 8, normal);
+                    canvas.drawLine(PDF_MARGIN, y + PDF_ROW_H, PDF_MARGIN + PDF_CONTENT_W, y + PDF_ROW_H, rule);
+                    y += PDF_ROW_H;
+                    rowIndex++;
+                }
+            }
+
+            normal.setTypeface(Typeface.DEFAULT);
+            normal.setTextSize(8);
+            normal.setColor(0xFF9CA3AF);
+            canvas.drawText("Page " + pageNumber, PDF_MARGIN, PDF_PAGE_H - 18, normal);
+            String generated = "Generated " + new SimpleDateFormat("d MMM yyyy, HH:mm", Locale.US).format(new Date());
+            canvas.drawText(generated, PDF_MARGIN + PDF_CONTENT_W - normal.measureText(generated), PDF_PAGE_H - 18, normal);
+            document.finishPage(page);
+            pageNumber++;
+        } while (rowIndex < totalRows);
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        document.writeTo(out);
+        document.close();
+        return out.toByteArray();
+    }
+
+    private String writeDownloads(String fileName, String mimeType, byte[] bytes) {
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.Downloads.DISPLAY_NAME, fileName);
+                values.put(MediaStore.Downloads.MIME_TYPE, mimeType);
+                values.put(MediaStore.Downloads.IS_PENDING, 1);
+                Uri collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+                Uri item = getContentResolver().insert(collection, values);
+                if (item == null) return "ERROR: could not create the file";
+                OutputStream os = getContentResolver().openOutputStream(item);
+                if (os == null) return "ERROR: could not open the file";
+                os.write(bytes);
+                os.flush();
+                os.close();
+                values.clear();
+                values.put(MediaStore.Downloads.IS_PENDING, 0);
+                getContentResolver().update(item, values, null, null);
+            } else {
+                File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+                if (!dir.exists()) dir.mkdirs();
+                File target = new File(dir, fileName);
+                FileOutputStream fos = new FileOutputStream(target);
+                fos.write(bytes);
+                fos.flush();
+                fos.close();
+            }
+            return "OK: Downloads/" + fileName;
+        } catch (Exception e) {
+            return "ERROR: " + e.getMessage();
+        }
+    }
+
+    private void pruneReports(File dir) {
+        File[] files = dir.listFiles();
+        if (files == null) return;
+        List<File> all = new ArrayList<File>();
+        for (File f : files) {
+            if (f.getName().endsWith(".pdf")) all.add(f);
+        }
+        if (all.size() <= 5) return;
+        java.util.Collections.sort(all, new java.util.Comparator<File>() {
+            @Override public int compare(File a, File b) { return Long.compare(b.lastModified(), a.lastModified()); }
+        });
+        for (int i = 5; i < all.size(); i++) all.get(i).delete();
+    }
+
     public class Bridge {
         @JavascriptInterface
         public String getData() {
@@ -464,39 +671,57 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String saveFile(String fileName, String content, String mimeType) {
             try {
-                if (Build.VERSION.SDK_INT >= 29) {
-                    ContentValues values = new ContentValues();
-                    values.put(MediaStore.Downloads.DISPLAY_NAME, fileName);
-                    values.put(MediaStore.Downloads.MIME_TYPE, mimeType);
-                    values.put(MediaStore.Downloads.IS_PENDING, 1);
-                    Uri collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI;
-                    Uri item = getContentResolver().insert(collection, values);
-                    if (item == null) {
-                        return "ERROR: could not create the file";
-                    }
-                    OutputStream os = getContentResolver().openOutputStream(item);
-                    if (os == null) {
-                        return "ERROR: could not open the file";
-                    }
-                    os.write(content.getBytes("UTF-8"));
-                    os.flush();
-                    os.close();
-                    values.clear();
-                    values.put(MediaStore.Downloads.IS_PENDING, 0);
-                    getContentResolver().update(item, values, null, null);
-                } else {
-                    File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
-                    if (!dir.exists()) dir.mkdirs();
-                    File target = new File(dir, fileName);
-                    FileOutputStream fos = new FileOutputStream(target);
-                    fos.write(content.getBytes("UTF-8"));
-                    fos.flush();
-                    fos.close();
-                }
-                toast("Saved to Downloads: " + fileName);
-                return "OK: Downloads/" + fileName;
+                String result = writeDownloads(fileName, mimeType, content.getBytes("UTF-8"));
+                if (result.startsWith("OK")) toast("Saved to Downloads: " + fileName);
+                return result;
             } catch (Exception e) {
                 return "ERROR: " + e.getMessage();
+            }
+        }
+
+        @JavascriptInterface
+        public String savePdfReport(String fileName, String title, String subtitle, String summary, String rowsJson) {
+            try {
+                byte[] pdf = buildReportPdf(title, subtitle, summary, new JSONArray(rowsJson));
+                String result = writeDownloads(fileName, "application/pdf", pdf);
+                if (result.startsWith("OK")) toast("Saved to Downloads: " + fileName);
+                return result;
+            } catch (Exception e) {
+                return "ERROR: " + e.getMessage();
+            }
+        }
+
+        @JavascriptInterface
+        public void sharePdfReport(final String title, final String subtitle, final String summary, final String rowsJson) {
+            try {
+                byte[] pdf = buildReportPdf(title, subtitle, summary, new JSONArray(rowsJson));
+                File dir = new File(getCacheDir(), "reports");
+                if (!dir.exists()) dir.mkdirs();
+                File file = new File(dir, "cheque-report-" + System.currentTimeMillis() + ".pdf");
+                FileOutputStream out = new FileOutputStream(file);
+                out.write(pdf);
+                out.flush();
+                out.close();
+                pruneReports(dir);
+                final Uri uri = PdfProvider.uriFor(file);
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        Intent share = new Intent(Intent.ACTION_SEND);
+                        share.setType("application/pdf");
+                        share.putExtra(Intent.EXTRA_STREAM, uri);
+                        share.putExtra(Intent.EXTRA_SUBJECT, title);
+                        share.setClipData(android.content.ClipData.newUri(getContentResolver(), "Cheque report", uri));
+                        share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        try {
+                            startActivity(Intent.createChooser(share, "Share report"));
+                        } catch (Exception e) {
+                            toast("No app can share PDFs");
+                        }
+                    }
+                });
+            } catch (Exception e) {
+                toast("Could not create the PDF");
             }
         }
 

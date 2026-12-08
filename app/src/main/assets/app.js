@@ -53,9 +53,12 @@
       restore: 'Restore', noBackups: 'No backups yet.',       exportJson: 'Export backup (JSON)', exportEncrypted: 'Export encrypted backup',
       backupPassword: 'Backup password',
       exportCsv: 'Export spreadsheet (CSV)', shareStatement: 'Share statement',
+      exportPdf: 'Export report (PDF)', sharePdf: 'Share report (PDF)',
+      reportTitle: 'Cheque report', reportEmpty: 'No cheques match this view.',
+      toastPdfFail: 'Could not create the PDF',
       importFile: 'Import from file', data: 'Data', deleteAll: 'Delete all cheques',
       storageHint: 'Everything is stored on this phone only. Keep a backup.',
-      version: 'Cheque Manager 1.5 · offline',
+      version: 'Cheque Manager 1.6 · offline',
       errPayee: 'Please enter who the cheque is for.', errAmount: 'Enter an amount greater than zero.',
       errDates: 'The cash date is before the issue date.', totalsNow: 'Totals now in {code}',
       toastAdded: 'Cheque added', toastUpdated: 'Cheque updated', toastDeleted: 'Cheque deleted',
@@ -1340,6 +1343,82 @@
     toast(t('toastNoShare'));
   }
 
+  function reportSortKey() {
+    var map = {
+      'due-asc': 'sortDueAsc', 'due-desc': 'sortDueDesc',
+      'number-asc': 'sortNumberAsc', 'number-desc': 'sortNumberDesc',
+      'amount-asc': 'sortAmountAsc', 'amount-desc': 'sortAmountDesc'
+    };
+    return map[state.settings.sort] || 'sortDueAsc';
+  }
+
+  function reportContext() {
+    var parts = [state.direction === 'in' ? t('dirInLong') : state.direction === 'out' ? t('dirOutLong') : t('dirAll')];
+    if (state.filter && state.filter !== 'all') parts.push(statusLabel(state.filter));
+    if (state.query) parts.push('“' + state.query + '”');
+    var f = state.settings.filters || EMPTY_FILTERS;
+    if (f.bank) parts.push(f.bank);
+    if (f.from || f.to) parts.push((f.from ? fmtDate(f.from) : '…') + ' – ' + (f.to ? fmtDate(f.to) : '…'));
+    parts.push(t('sort') + ': ' + t(reportSortKey()));
+    return parts.join(' · ');
+  }
+
+  function reportSummary() {
+    var rows = sortedRows();
+    if (!rows.length) return t('reportEmpty');
+    var totals = {};
+    rows.forEach(function (c) {
+      var code = c.currency || state.settings.currency;
+      totals[code] = (totals[code] || 0) + (Number(c.amount) || 0);
+    });
+    var parts = [rows.length === 1 ? t('chequesOne') : t('chequesMany', { n: rows.length })];
+    Object.keys(totals).sort().forEach(function (code) {
+      parts.push(fmtMoney(totals[code], code));
+    });
+    return parts.join(' · ');
+  }
+
+  function reportRows() {
+    return sortedRows().map(function (c) {
+      var bank = [c.bank, c.number ? '#' + c.number : '']
+        .filter(function (part) { return part && String(part).trim() !== ''; })
+        .join(' · ');
+      return [
+        fmtDate(c.dueDate || c.issueDate),
+        c.payee || 'Untitled',
+        fmtMoney(c.amount, c.currency),
+        statusLabel(effectiveStatus(c)),
+        bank
+      ];
+    });
+  }
+
+  function exportPDF() {
+    if (!hasBridge('savePdfReport')) { toast(t('toastNoBridge')); return; }
+    try {
+      var result = bridge().savePdfReport(
+        'cheques-report-' + stamp() + '.pdf',
+        t('reportTitle'), reportContext(), reportSummary(), JSON.stringify(reportRows())
+      );
+      if (result && result.indexOf('ERROR') === 0) {
+        toast(t('toastPdfFail') + ': ' + result.replace('ERROR: ', ''));
+      } else {
+        toast('Saved to Downloads');
+      }
+    } catch (e) {
+      toast(t('toastPdfFail'));
+    }
+  }
+
+  function sharePDF() {
+    if (!hasBridge('sharePdfReport')) { toast(t('toastNoBridge')); return; }
+    try {
+      bridge().sharePdfReport(t('reportTitle'), reportContext(), reportSummary(), JSON.stringify(reportRows()));
+    } catch (e) {
+      toast(t('toastPdfFail'));
+    }
+  }
+
   function parseCSV(text) {
     var rows = [];
     var row = [];
@@ -1829,6 +1908,8 @@
     $('exportEncrypted').addEventListener('click', exportEncryptedJSON);
     $('exportCsv').addEventListener('click', exportCSV);
     $('shareStatement').addEventListener('click', shareStatement);
+    $('exportPdf').addEventListener('click', exportPDF);
+    $('sharePdf').addEventListener('click', sharePDF);
 
     $('importBtn').addEventListener('click', function () {
       if (hasBridge('importFile')) {

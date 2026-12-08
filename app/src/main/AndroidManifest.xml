@@ -43,6 +43,12 @@
             android:exported="false"
             android:grantUriPermissions="true" />
 
+        <provider
+            android:name=".PdfProvider"
+            android:authorities="com.cheque.manager.report"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
         <receiver android:name=".ReminderReceiver" android:exported="false" />
 
         <receiver android:name=".BootReceiver" android:exported="false">
