@@ -53,12 +53,12 @@
       restore: 'Restore', noBackups: 'No backups yet.',       exportJson: 'Export backup (JSON)', exportEncrypted: 'Export encrypted backup',
       backupPassword: 'Backup password',
       exportCsv: 'Export spreadsheet (CSV)', shareStatement: 'Share statement',
-      exportPdf: 'Export report (PDF)', sharePdf: 'Share report (PDF)',
+      sharePdf: 'Share PDF',
       reportTitle: 'Cheque report', reportEmpty: 'No cheques match this view.',
       toastPdfFail: 'Could not create the PDF',
       importFile: 'Import from file', data: 'Data', deleteAll: 'Delete all cheques',
       storageHint: 'Everything is stored on this phone only. Keep a backup.',
-      version: 'Cheque Manager 1.7 · offline',
+      version: 'Cheque Manager 1.8 · offline',
       errPayee: 'Please enter who the cheque is for.', errAmount: 'Enter an amount greater than zero.',
       errDates: 'The cash date is before the issue date.', totalsNow: 'Totals now in {code}',
       toastAdded: 'Cheque added', toastUpdated: 'Cheque updated', toastDeleted: 'Cheque deleted',
@@ -1399,23 +1399,6 @@
     });
   }
 
-  function exportPDF() {
-    if (!hasBridge('savePdfReport')) { toast(t('toastNoBridge')); return; }
-    try {
-      var result = bridge().savePdfReport(
-        pdfFileName(),
-        t('reportTitle'), reportContext(), reportSummary(), JSON.stringify(reportRows())
-      );
-      if (result && result.indexOf('ERROR') === 0) {
-        toast(t('toastPdfFail') + ': ' + result.replace('ERROR: ', ''));
-      } else {
-        toast('Saved to Downloads');
-      }
-    } catch (e) {
-      toast(t('toastPdfFail'));
-    }
-  }
-
   function sharePDF() {
     if (!hasBridge('sharePdfReport')) { toast(t('toastNoBridge')); return; }
     try {
@@ -1914,7 +1897,6 @@
     $('exportEncrypted').addEventListener('click', exportEncryptedJSON);
     $('exportCsv').addEventListener('click', exportCSV);
     $('shareStatement').addEventListener('click', shareStatement);
-    $('exportPdf').addEventListener('click', exportPDF);
     $('sharePdf').addEventListener('click', sharePDF);
 
     $('importBtn').addEventListener('click', function () {

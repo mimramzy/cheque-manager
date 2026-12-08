@@ -680,18 +680,6 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public String savePdfReport(String fileName, String title, String subtitle, String summary, String rowsJson) {
-            try {
-                byte[] pdf = buildReportPdf(title, subtitle, summary, new JSONArray(rowsJson));
-                String result = writeDownloads(fileName, "application/pdf", pdf);
-                if (result.startsWith("OK")) toast("Saved to Downloads: " + fileName);
-                return result;
-            } catch (Exception e) {
-                return "ERROR: " + e.getMessage();
-            }
-        }
-
-        @JavascriptInterface
         public void sharePdfReport(String fileName, final String title, final String subtitle, final String summary, final String rowsJson) {
             try {
                 byte[] pdf = buildReportPdf(title, subtitle, summary, new JSONArray(rowsJson));

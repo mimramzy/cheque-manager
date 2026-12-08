@@ -164,6 +164,10 @@ body { min-height: 100vh; }
 
 .list-meta { margin: 10px 2px 8px; font-size: 12px; color: var(--muted); }
 
+.list-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 2px 8px; }
+.list-bar .list-meta { margin: 0; }
+.share-pdf-btn { flex: none; }
+
 .sort-row { display: flex; align-items: center; gap: 8px; margin: 2px 2px 6px; }
 .sort-label { font-size: 12px; color: var(--muted); }
 .sort-select { flex: 1; background: var(--bg-soft); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font-size: 13px; }
