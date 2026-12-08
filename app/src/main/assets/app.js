@@ -58,7 +58,7 @@
       toastPdfFail: 'Could not create the PDF',
       importFile: 'Import from file', data: 'Data', deleteAll: 'Delete all cheques',
       storageHint: 'Everything is stored on this phone only. Keep a backup.',
-      version: 'Cheque Manager 1.8 · offline',
+      version: 'Cheque Manager 1.9 · offline',
       errPayee: 'Please enter who the cheque is for.', errAmount: 'Enter an amount greater than zero.',
       errDates: 'The cash date is before the issue date.', totalsNow: 'Totals now in {code}',
       toastAdded: 'Cheque added', toastUpdated: 'Cheque updated', toastDeleted: 'Cheque deleted',
@@ -85,6 +85,9 @@
     autoBackup: true, lock: false, lockHash: '', lockSalt: '', filters: { bank: '', from: '', to: '', min: '', max: '' },
     rates: {}
   };
+
+  // Declared before state, whose calDate is initialised from todayISO().
+  var todayCache = { at: 0, iso: '', start: 0 };
 
   var state = {
     cheques: [],
@@ -136,7 +139,18 @@
 
   function pad2(n) { return n < 10 ? '0' + n : String(n); }
   function isoOf(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
-  function todayISO() { return isoOf(new Date()); }
+
+  // The list asks for "today" once per row on every render, so the value is
+  // cached for a minute instead of allocating a Date each time.
+  function todayISO() {
+    var now = Date.now();
+    if (!todayCache.iso || now - todayCache.at > 60000) {
+      var d = new Date(now);
+      d.setHours(0, 0, 0, 0);
+      todayCache = { at: now, iso: isoOf(d), start: d.getTime() };
+    }
+    return todayCache.iso;
+  }
   function isoFromTs(ts) { return isoOf(new Date(Number(ts) || Date.now())); }
 
   function addDaysISO(days) {
@@ -145,17 +159,33 @@
     return isoOf(d);
   }
 
+  // Building an Intl formatter is expensive on Android WebView, so one is kept
+  // per currency and fraction length instead of one per rendered value.
+  var moneyFormats = {};
+  var dateFormat = null;
+
+  function moneyFormat(code, whole) {
+    var key = code + (whole ? '|0' : '|2');
+    if (Object.prototype.hasOwnProperty.call(moneyFormats, key)) return moneyFormats[key];
+    var fmt = null;
+    try {
+      fmt = new Intl.NumberFormat(undefined, {
+        style: 'currency', currency: code,
+        minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: 2
+      });
+    } catch (e) {
+      fmt = null;
+    }
+    moneyFormats[key] = fmt;
+    return fmt;
+  }
+
   function fmtMoney(value, currency) {
     var amount = Number(value) || 0;
     var code = currency || state.settings.currency;
-    try {
-      return new Intl.NumberFormat(undefined, {
-        style: 'currency', currency: code,
-        minimumFractionDigits: amount % 1 === 0 ? 0 : 2, maximumFractionDigits: 2
-      }).format(amount);
-    } catch (e) {
-      return code + ' ' + amount.toLocaleString(undefined, { maximumFractionDigits: 2 });
-    }
+    var fmt = moneyFormat(code, amount % 1 === 0);
+    if (fmt) return fmt.format(amount);
+    return code + ' ' + amount.toFixed(2);
   }
 
   function fmtDate(iso) {
@@ -164,7 +194,10 @@
     if (parts.length !== 3) return iso;
     var d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
     if (isNaN(d.getTime())) return iso;
-    return d.toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' });
+    if (!dateFormat) {
+      dateFormat = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+    }
+    return dateFormat.format(d);
   }
 
   function numberToWords(n) {
@@ -210,9 +243,10 @@
 
   function daysUntil(iso) {
     if (!iso) return null;
-    var today = new Date(todayISO() + 'T00:00:00');
-    var target = new Date(iso + 'T00:00:00');
-    if (isNaN(target.getTime())) return null;
+    var target = Date.parse(iso + 'T00:00:00');
+    if (isNaN(target)) return null;
+    var today = todayCache.start;
+    if (!today) { todayISO(); today = todayCache.start; }
     return Math.round((target - today) / 86400000);
   }
 
@@ -267,7 +301,14 @@
     if (['due-asc', 'due-desc', 'number-asc', 'number-desc', 'amount-asc', 'amount-desc'].indexOf(out.sort) === -1) {
       out.sort = 'due-asc';
     }
-    if (!out.rates || typeof out.rates !== 'object') out.rates = {};
+    // Rates were saved but never read back, which left the combined total
+    // ignoring them after every restart.
+    if (raw.rates && typeof raw.rates === 'object') {
+      Object.keys(raw.rates).forEach(function (code) {
+        var rate = Number(raw.rates[code]);
+        if (isFinite(rate) && rate > 0) out.rates[code] = rate;
+      });
+    }
     return out;
   }
 
@@ -614,6 +655,7 @@
 
   function renderSummary() {
     var cur = state.settings.currency;
+    var rates = state.settings.rates || {};
     var outstanding = 0;
     var pendingCount = 0;
     var dueSoon = 0;
@@ -621,23 +663,36 @@
     var cleared = 0;
     var receivable = 0;
     var receivableCount = 0;
+    var others = 0;
+    var consolidated = 0;
+    var hasOther = false;
 
+    // One pass over the cheques fills the headline, the sub-line and the
+    // combined total instead of three separate loops per render.
     state.cheques.forEach(function (c) {
-      if ((c.currency || cur) !== cur) return;
+      var code = c.currency || cur;
+      var amount = Number(c.amount) || 0;
+      if (code !== cur) others += 1;
       if (c.direction === 'in') {
-        if (c.status === 'pending') {
-          receivable += Number(c.amount) || 0;
+        if (code === cur && c.status === 'pending') {
+          receivable += amount;
           receivableCount += 1;
         }
         return;
       }
       if (c.status === 'pending') {
-        outstanding += Number(c.amount) || 0;
+        var rate = code === cur ? 1 : rates[code];
+        if (code !== cur) hasOther = true;
+        if (rate) consolidated += amount * Number(rate);
+        if (code !== cur) return;
+        outstanding += amount;
         pendingCount += 1;
-        var d = daysUntil(c.dueDate);
         if (isOverdue(c)) overdue += 1;
-        else if (d !== null && d >= 0 && d <= 7) dueSoon += 1;
-      } else if (c.status === 'cleared') {
+        else {
+          var d = daysUntil(c.dueDate);
+          if (d !== null && d >= 0 && d <= 7) dueSoon += 1;
+        }
+      } else if (code === cur && c.status === 'cleared') {
         cleared += 1;
       }
     });
@@ -657,7 +712,6 @@
     var sub = [];
     sub.push(pendingCount === 0 ? t('outstandingNone') : (pendingCount === 1 ? t('pendingOne') : t('pendingMany', { n: pendingCount })));
     if (overdue > 0) sub.push(t('overdueCount', { n: overdue }));
-    var others = state.cheques.filter(function (c) { return (c.currency || cur) !== cur; }).length;
     if (others > 0) sub.push(t('otherCurrencies', { n: others }));
     $('outstandingSub').textContent = sub.join(' · ');
 
@@ -665,15 +719,6 @@
     $('statOverdue').textContent = overdue === 1 ? t('chequesOne') : t('chequesMany', { n: overdue });
     $('statCleared').textContent = cleared === 1 ? t('chequesOne') : t('chequesMany', { n: cleared });
 
-    var consolidated = 0;
-    var hasOther = false;
-    state.cheques.forEach(function (c) {
-      if (c.status !== 'pending' || c.direction === 'in') return;
-      var code = c.currency || cur;
-      var rate = (code === cur) ? 1 : (state.settings.rates && state.settings.rates[code]);
-      if (code !== cur) hasOther = true;
-      if (rate) consolidated += (Number(c.amount) || 0) * Number(rate);
-    });
     var consLine = $('consolidatedLine');
     if (consLine) {
       if (hasOther) {
@@ -686,30 +731,38 @@
   }
 
   /* ---------- filters / list ---------- */
-  function matches(c) {
-    if (state.direction !== 'all') {
-      if ((c.direction || 'out') !== state.direction) return false;
-    }
-    if (state.filter !== 'all') {
-      if (state.filter === 'overdue') {
-        if (!isOverdue(c)) return false;
-      } else if (c.status !== state.filter) {
-        return false;
-      }
-    }
+  // Filter state is resolved once per pass instead of once per cheque, so
+  // typing in search stays cheap even with a long list.
+  function buildMatcher() {
+    var direction = state.direction;
+    var filter = state.filter;
     var f = state.settings.filters || EMPTY_FILTERS;
-    var date = c.dueDate || c.issueDate || '';
-    if (f.bank && String(c.bank || '').toLowerCase() !== f.bank.toLowerCase()) return false;
-    if (f.from && (!date || date < f.from)) return false;
-    if (f.to && (!date || date > f.to)) return false;
-    var amount = Number(c.amount) || 0;
-    if (f.min && amount < parseFloat(f.min)) return false;
-    if (f.max && amount > parseFloat(f.max)) return false;
-    var q = state.query.trim().toLowerCase();
-    if (!q) return true;
-    var haystack = [c.payee, c.bank, c.number, c.notes, String(c.amount), c.currency]
-      .join(' ').toLowerCase();
-    return haystack.indexOf(q) !== -1;
+    var bank = f.bank ? String(f.bank).toLowerCase() : '';
+    var from = f.from || '';
+    var to = f.to || '';
+    var min = f.min ? parseFloat(f.min) : NaN;
+    var max = f.max ? parseFloat(f.max) : NaN;
+    var query = state.query.trim().toLowerCase();
+    return function (c) {
+      if (direction !== 'all' && (c.direction || 'out') !== direction) return false;
+      if (filter !== 'all') {
+        if (filter === 'overdue') {
+          if (!isOverdue(c)) return false;
+        } else if (c.status !== filter) {
+          return false;
+        }
+      }
+      var date = c.dueDate || c.issueDate || '';
+      if (bank && String(c.bank || '').toLowerCase() !== bank) return false;
+      if (from && (!date || date < from)) return false;
+      if (to && (!date || date > to)) return false;
+      var amount = Number(c.amount) || 0;
+      if (!isNaN(min) && amount < min) return false;
+      if (!isNaN(max) && amount > max) return false;
+      if (!query) return true;
+      return [c.payee, c.bank, c.number, c.notes, String(c.amount), c.currency]
+        .join(' ').toLowerCase().indexOf(query) !== -1;
+    };
   }
 
   function statusNote(c) {
@@ -732,7 +785,8 @@
     }
     var dir = sortKey.indexOf('-desc') !== -1 ? -1 : 1;
     var field = sortKey.replace(/-(asc|desc)$/, '');
-    return state.cheques.filter(matches).slice().sort(function (a, b) {
+    var match = buildMatcher();
+    return state.cheques.filter(match).slice().sort(function (a, b) {
       var va, vb;
       if (field === 'due') {
         va = a.dueDate || a.issueDate || '';
@@ -756,6 +810,17 @@
   function photoSrc(photo) {
     if (!photo) return '';
     return photo.indexOf('data:') === 0 ? photo : 'https://cheque.local/photo/' + encodeURIComponent(photo);
+  }
+
+  // Search fires on every keystroke; one frame-coalesced list render keeps
+  // typing smooth instead of rebuilding the list several times per frame.
+  var listFrame = 0;
+  function scheduleListRender() {
+    if (listFrame) return;
+    listFrame = requestAnimationFrame(function () {
+      listFrame = 0;
+      renderList();
+    });
   }
 
   function renderList() {
@@ -893,6 +958,9 @@
     }).join('');
   }
 
+  // Payee and bank suggestions only change when a cheque does, so the lists are
+  // left alone while the user types in search.
+  var datalistKey = '';
   function refreshDatalists() {
     var payees = {};
     var banks = {};
@@ -900,10 +968,15 @@
       if (c.payee) payees[c.payee.trim()] = true;
       if (c.bank) banks[c.bank.trim()] = true;
     });
-    $('payeeList').innerHTML = Object.keys(payees).sort().map(function (v) {
+    var payeeList = Object.keys(payees).sort();
+    var bankList = Object.keys(banks).sort();
+    var key = payeeList.join('\n') + '\u0001' + bankList.join('\n');
+    if (key === datalistKey) return;
+    datalistKey = key;
+    $('payeeList').innerHTML = payeeList.map(function (v) {
       return '<option value="' + esc(v) + '"></option>';
     }).join('');
-    $('bankList').innerHTML = Object.keys(banks).sort().map(function (v) {
+    $('bankList').innerHTML = bankList.map(function (v) {
       return '<option value="' + esc(v) + '"></option>';
     }).join('');
     fillBankFilter();
@@ -922,6 +995,7 @@
   }
 
   function render() {
+    if (listFrame) { cancelAnimationFrame(listFrame); listFrame = 0; }
     var ss = $('sortSelect');
     if (ss) ss.value = state.settings.sort || 'due-asc';
     var chips = $('chips').querySelectorAll('.chip');
@@ -1567,6 +1641,7 @@
     if (!$('formOverlay').hidden) { closeForm(); return true; }
     if (!$('settingsOverlay').hidden) { $('settingsOverlay').hidden = true; return true; }
     if (!$('filterOverlay').hidden) { $('filterOverlay').hidden = true; return true; }
+    if (!$('calendarOverlay').hidden) { $('calendarOverlay').hidden = true; return true; }
     return false;
   };
 
@@ -1703,7 +1778,7 @@
     $('search').addEventListener('input', function (e) {
       state.query = e.target.value;
       $('clearSearch').hidden = !state.query;
-      renderList();
+      scheduleListRender();
     });
 
     $('sortSelect').addEventListener('change', function (e) {
@@ -1716,7 +1791,7 @@
       $('search').value = '';
       state.query = '';
       $('clearSearch').hidden = true;
-      renderList();
+      scheduleListRender();
     });
 
     $('currencyBreakdown').addEventListener('click', function (e) {
@@ -1960,8 +2035,8 @@
     load();
     fillCurrencySelects();
     bind();
+    // applyLanguage renders the dashboard; the settings sheet fills itself on open.
     applyLanguage();
-    renderSettings();
     if (lockEnabled()) showLock();
     else hideLock();
   }

@@ -24,10 +24,11 @@ public class ChequeWidget extends AppWidgetProvider {
     static void update(Context context) {
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
         if (manager == null) return;
-        ComponentName name = new ComponentName(context, ChequeWidget.class);
-        int[] ids = manager.getAppWidgetIds(name);
+        int[] ids = manager.getAppWidgetIds(new ComponentName(context, ChequeWidget.class));
+        if (ids == null || ids.length == 0) return;
+        RemoteViews views = buildViews(context);
         for (int id : ids) {
-            manager.updateAppWidget(id, buildViews(context));
+            manager.updateAppWidget(id, views);
         }
     }
 
@@ -151,8 +152,10 @@ public class ChequeWidget extends AppWidgetProvider {
 
     @Override
     public void onUpdate(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
+        if (appWidgetIds == null || appWidgetIds.length == 0) return;
+        RemoteViews views = buildViews(context);
         for (int id : appWidgetIds) {
-            appWidgetManager.updateAppWidget(id, buildViews(context));
+            appWidgetManager.updateAppWidget(id, views);
         }
     }
 

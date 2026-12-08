@@ -73,6 +73,21 @@ public class MainActivity extends Activity {
     private static final int COL_STATUS = PDF_MARGIN + 332;
     private static final int COL_BANK = PDF_MARGIN + 404;
 
+    // Alarms, widget refresh and backups re-read the whole data set, so they run
+    // on one background thread and never on the WebView thread.
+    private final java.util.concurrent.ExecutorService derived =
+        java.util.concurrent.Executors.newSingleThreadExecutor(new java.util.concurrent.ThreadFactory() {
+            @Override public Thread newThread(Runnable runnable) {
+                Thread thread = new Thread(runnable, "cheque-upkeep");
+                thread.setDaemon(true);
+                return thread;
+            }
+        });
+    private final java.util.concurrent.atomic.AtomicBoolean derivedQueued =
+        new java.util.concurrent.atomic.AtomicBoolean(false);
+    private final java.util.concurrent.atomic.AtomicBoolean derivedBackup =
+        new java.util.concurrent.atomic.AtomicBoolean(false);
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -205,12 +220,32 @@ public class MainActivity extends Activity {
         Reminders.ensureChannel(this);
         askNotificationPermission();
         askStoragePermission();
-        SharedPreferences prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        String data = prefs.getString("data", "");
-        if (!data.isEmpty()) {
-            Reminders.schedule(this, data);
-            ChequeWidget.update(this);
-        }
+        refreshDerived(false);
+    }
+
+    /**
+     * Re-reads the stored data on a worker thread to reschedule reminders, refresh
+     * the widget and (optionally) write the daily backup. Repeats collapse into
+     * one run so a burst of saves cannot queue up work.
+     */
+    private void refreshDerived(boolean includeBackup) {
+        if (includeBackup) derivedBackup.set(true);
+        if (!derivedQueued.compareAndSet(false, true)) return;
+        derived.execute(new Runnable() {
+            @Override public void run() {
+                derivedQueued.set(false);
+                boolean backup = derivedBackup.getAndSet(false);
+                try {
+                    String data = getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("data", "");
+                    if (data.isEmpty()) return;
+                    Reminders.schedule(MainActivity.this, data);
+                    ChequeWidget.update(MainActivity.this);
+                    if (backup && settingBool(data, "autoBackup", true)) autoBackup(data);
+                } catch (Exception e) {
+                    // Background upkeep must never take the app down.
+                }
+            }
+        });
     }
 
     private void askNotificationPermission() {
@@ -660,11 +695,7 @@ public class MainActivity extends Activity {
         public boolean setData(String json) {
             SharedPreferences prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
             boolean ok = prefs.edit().putString("data", json).commit();
-            if (ok) {
-                if (settingBool(json, "autoBackup", true)) autoBackup(json);
-                Reminders.schedule(MainActivity.this, json);
-                ChequeWidget.update(MainActivity.this);
-            }
+            if (ok) refreshDerived(true);
             return ok;
         }
 
@@ -751,27 +782,6 @@ public class MainActivity extends Activity {
                     }
                 }
             });
-        }
-
-        @JavascriptInterface
-        public String photoToData(String name) {
-            if (name == null || !name.matches("[A-Za-z0-9._-]+\\.jpg")) return "";
-            File file = new File(photoDir(), name);
-            if (!file.exists()) return "";
-            try {
-                byte[] bytes = new byte[(int) file.length()];
-                FileInputStream in = new FileInputStream(file);
-                int read = 0;
-                while (read < bytes.length) {
-                    int r = in.read(bytes, read, bytes.length - read);
-                    if (r < 0) break;
-                    read += r;
-                }
-                in.close();
-                return "data:image/jpeg;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP);
-            } catch (Exception e) {
-                return "";
-            }
         }
 
         @JavascriptInterface

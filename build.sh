@@ -43,8 +43,8 @@ echo "==> linking resources + manifest + assets"
   --java "$OUT/gen" \
   --min-sdk-version 24 \
   --target-sdk-version 34 \
-  --version-code 9 \
-  --version-name 1.8 \
+  --version-code 10 \
+  --version-name 1.9 \
   --auto-add-overlay
 
 echo "==> compiling java"
