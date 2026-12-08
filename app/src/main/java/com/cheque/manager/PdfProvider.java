@@ -30,7 +30,7 @@ public class PdfProvider extends ContentProvider {
     @Override
     public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
         String name = uri.getLastPathSegment();
-        if (name == null || !name.matches("[A-Za-z0-9._-]+\\.pdf")) {
+        if (name == null || !name.matches("[A-Za-z0-9 ._-]+\\.pdf")) {
             throw new FileNotFoundException("Bad report name");
         }
         File dir = new File(getContext().getCacheDir(), "reports");

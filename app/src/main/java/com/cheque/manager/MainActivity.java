@@ -692,12 +692,15 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void sharePdfReport(final String title, final String subtitle, final String summary, final String rowsJson) {
+        public void sharePdfReport(String fileName, final String title, final String subtitle, final String summary, final String rowsJson) {
             try {
                 byte[] pdf = buildReportPdf(title, subtitle, summary, new JSONArray(rowsJson));
                 File dir = new File(getCacheDir(), "reports");
                 if (!dir.exists()) dir.mkdirs();
-                File file = new File(dir, "cheque-report-" + System.currentTimeMillis() + ".pdf");
+                String safeName = fileName == null ? "" : fileName.replaceAll("[^A-Za-z0-9 ._-]", "_");
+                if (safeName.length() == 0) safeName = "Cheques.pdf";
+                if (!safeName.endsWith(".pdf")) safeName = safeName + ".pdf";
+                File file = new File(dir, safeName);
                 FileOutputStream out = new FileOutputStream(file);
                 out.write(pdf);
                 out.flush();

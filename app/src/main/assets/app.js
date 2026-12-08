@@ -58,7 +58,7 @@
       toastPdfFail: 'Could not create the PDF',
       importFile: 'Import from file', data: 'Data', deleteAll: 'Delete all cheques',
       storageHint: 'Everything is stored on this phone only. Keep a backup.',
-      version: 'Cheque Manager 1.6 · offline',
+      version: 'Cheque Manager 1.7 · offline',
       errPayee: 'Please enter who the cheque is for.', errAmount: 'Enter an amount greater than zero.',
       errDates: 'The cash date is before the issue date.', totalsNow: 'Totals now in {code}',
       toastAdded: 'Cheque added', toastUpdated: 'Cheque updated', toastDeleted: 'Cheque deleted',
@@ -1218,6 +1218,12 @@
     return d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate()) + '-' + pad2(d.getHours()) + pad2(d.getMinutes());
   }
 
+  function pdfFileName() {
+    var d = new Date();
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' +
+      pad2(d.getHours()) + '-' + pad2(d.getMinutes()) + ' Cheques.pdf';
+  }
+
   function saveTextFile(fileName, content, mime) {
     if (hasBridge('saveFile')) {
       var result = bridge().saveFile(fileName, content, mime);
@@ -1397,7 +1403,7 @@
     if (!hasBridge('savePdfReport')) { toast(t('toastNoBridge')); return; }
     try {
       var result = bridge().savePdfReport(
-        'cheques-report-' + stamp() + '.pdf',
+        pdfFileName(),
         t('reportTitle'), reportContext(), reportSummary(), JSON.stringify(reportRows())
       );
       if (result && result.indexOf('ERROR') === 0) {
@@ -1413,7 +1419,7 @@
   function sharePDF() {
     if (!hasBridge('sharePdfReport')) { toast(t('toastNoBridge')); return; }
     try {
-      bridge().sharePdfReport(t('reportTitle'), reportContext(), reportSummary(), JSON.stringify(reportRows()));
+      bridge().sharePdfReport(pdfFileName(), t('reportTitle'), reportContext(), reportSummary(), JSON.stringify(reportRows()));
     } catch (e) {
       toast(t('toastPdfFail'));
     }
