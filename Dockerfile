@@ -10,8 +10,7 @@ COPY web ./web
 
 RUN mkdir -p /app/web/data && chown -R bun:bun /app/web
 
-# The database lives in web/data. Mount a disk here to keep it.
-VOLUME ["/app/web/data"]
+# The database lives in web/data. Attach a volume there to keep it.
 
 ENV HOST=0.0.0.0
 ENV PORT=3000
