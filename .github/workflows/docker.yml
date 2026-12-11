@@ -1,0 +1,45 @@
+name: Docker
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the image
+        run: docker build -t cheque-manager .
+
+      - name: Start the container
+        run: |
+          docker run -d --name cheque-manager \
+            -p 3000:3000 \
+            -e PUBLIC_URL=http://127.0.0.1:3000 \
+            cheque-manager
+
+      - name: Wait for /health
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3000/health; then
+              echo " -> health is ok"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "No answer from /health after 60 seconds."
+          exit 1
+
+      - name: Container log
+        if: always()
+        run: docker logs cheque-manager || true
+
+      - name: Remove the container
+        if: always()
+        run: docker rm -f cheque-manager || true
