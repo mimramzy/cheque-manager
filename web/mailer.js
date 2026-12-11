@@ -1,8 +1,20 @@
 /* Transactional email through Resend (https://resend.com).
-   Without RESEND_API_KEY the reset link is printed to the server console, so
-   the flow works in local development. */
+   Without RESEND_API_KEY the link is printed to the server console, so the
+   flow works in local development. A send that fails returns sent: false, so
+   the page can tell the user instead of saying "check your inbox". */
 
 const ENDPOINT = 'https://api.resend.com/emails';
+const TEST_FROM = 'Cheque Manager <onboarding@resend.dev>';
+
+export function mailConfig() {
+  const apiKey = (process.env.RESEND_API_KEY || '').trim();
+  const from = (process.env.EMAIL_FROM || TEST_FROM).trim();
+  return { apiKey: apiKey, from: from };
+}
+
+export function mailConfigured() {
+  return mailConfig().apiKey.length > 0;
+}
 
 export function resetLinkText(link) {
   return (
@@ -54,64 +66,68 @@ function verifyLinkHtml(link) {
   );
 }
 
-export async function sendVerifyEmail(to, link) {
-  const apiKey = (process.env.RESEND_API_KEY || '').trim();
-  const from = (process.env.EMAIL_FROM || 'Cheque Manager <onboarding@resend.dev>').trim();
+// Returns { sent: true } or { sent: false, reason }. Never throws: a mail
+// failure must not hide the account from the sign-up page.
+async function sendEmail(to, subject, text, html, label, link) {
+  const { apiKey, from } = mailConfig();
 
   if (!apiKey) {
-    console.log('[mail] RESEND_API_KEY is not set. Confirm link for ' + to + ': ' + link);
-    return { sent: false, dev: true };
+    console.log('[mail] RESEND_API_KEY is not set. ' + label + ' for ' + to + ': ' + link);
+    return { sent: false, reason: 'no-key' };
   }
 
-  const res = await fetch(ENDPOINT, {
-    method: 'POST',
-    headers: {
-      authorization: 'Bearer ' + apiKey,
-      'content-type': 'application/json'
-    },
-    body: JSON.stringify({
-      from: from,
-      to: [to],
-      subject: 'Confirm your Cheque Manager email',
-      text: verifyLinkText(link),
-      html: verifyLinkHtml(link)
-    })
-  });
+  let res;
+  try {
+    res = await fetch(ENDPOINT, {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer ' + apiKey,
+        'content-type': 'application/json'
+      },
+      body: JSON.stringify({
+        from: from,
+        to: [to],
+        subject: subject,
+        text: text,
+        html: html
+      })
+    });
+  } catch (e) {
+    console.error('[mail] Could not reach Resend for ' + to + ': ' + e.message);
+    return { sent: false, reason: 'network' };
+  }
 
   if (!res.ok) {
     const detail = await res.text();
-    throw new Error('Resend returned ' + res.status + ': ' + detail.slice(0, 300));
+    console.error(
+      '[mail] Resend refused ' + label + ' to ' + to + ' from ' + from + ': ' + res.status + ' ' +
+        detail.slice(0, 300)
+    );
+    return { sent: false, reason: 'resend-' + res.status };
   }
+
+  console.log('[mail] Sent ' + label + ' to ' + to + ' from ' + from);
   return { sent: true };
 }
 
+export async function sendVerifyEmail(to, link) {
+  return sendEmail(
+    to,
+    'Confirm your Cheque Manager email',
+    verifyLinkText(link),
+    verifyLinkHtml(link),
+    'confirm link',
+    link
+  );
+}
+
 export async function sendPasswordResetEmail(to, link) {
-  const apiKey = (process.env.RESEND_API_KEY || '').trim();
-  const from = (process.env.EMAIL_FROM || 'Cheque Manager <onboarding@resend.dev>').trim();
-
-  if (!apiKey) {
-    console.log('[mail] RESEND_API_KEY is not set. Reset link for ' + to + ': ' + link);
-    return { sent: false, dev: true };
-  }
-
-  const res = await fetch(ENDPOINT, {
-    method: 'POST',
-    headers: {
-      authorization: 'Bearer ' + apiKey,
-      'content-type': 'application/json'
-    },
-    body: JSON.stringify({
-      from: from,
-      to: [to],
-      subject: 'Reset your Cheque Manager password',
-      text: resetLinkText(link),
-      html: resetLinkHtml(link)
-    })
-  });
-
-  if (!res.ok) {
-    const detail = await res.text();
-    throw new Error('Resend returned ' + res.status + ': ' + detail.slice(0, 300));
-  }
-  return { sent: true };
+  return sendEmail(
+    to,
+    'Reset your Cheque Manager password',
+    resetLinkText(link),
+    resetLinkHtml(link),
+    'reset link',
+    link
+  );
 }

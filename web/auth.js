@@ -131,8 +131,8 @@ export async function handleSignup(req) {
     // The address is not confirmed yet, so this try replaces the first one:
     // the user must be able to log in with the password typed just now.
     updatePendingUser(existing.id, name, hash);
-    await sendVerification(req, existing);
-    return json({ ok: true, needVerify: true, email }, 200);
+    const again = await sendVerification(req, existing);
+    return json({ ok: true, needVerify: true, email: email, emailSent: again.sent, mailReason: again.reason || null }, 200);
   }
 
   let user;
@@ -141,9 +141,9 @@ export async function handleSignup(req) {
   } catch (e) {
     return json({ error: 'An account with this email already exists. Log in instead.' }, 409);
   }
-  await sendVerification(req, user);
+  const mail = await sendVerification(req, user);
   // No session yet: the address must be confirmed first.
-  return json({ ok: true, needVerify: true, email }, 201);
+  return json({ ok: true, needVerify: true, email: email, emailSent: mail.sent, mailReason: mail.reason || null }, 201);
 }
 
 const TOKEN_DAYS = 90;
@@ -207,11 +207,7 @@ async function sendVerification(req, user) {
   const token = randomBytes(32).toString('hex');
   saveEmailVerification(hashToken(token), user.id, Date.now() + VERIFY_HOURS * 3600000);
   const link = resetBaseUrl(req) + '/verify-email.html?token=' + token;
-  try {
-    await sendVerifyEmail(user.email, link);
-  } catch (e) {
-    console.error('[mail] Could not send the confirm email:', e.message);
-  }
+  return sendVerifyEmail(user.email, link);
 }
 
 export async function handleVerify(req) {
@@ -251,8 +247,9 @@ export async function handleResendVerify(req) {
   const email = normaliseEmail(body.email);
   if (!email) return json({ error: 'Enter a valid email address.' }, 400);
   const user = findUserByEmail(email);
-  if (user && !isVerified(user)) await sendVerification(req, user);
-  return json({ ok: true });
+  if (!user || isVerified(user)) return json({ ok: true, emailSent: false });
+  const mail = await sendVerification(req, user);
+  return json({ ok: true, emailSent: mail.sent, mailReason: mail.reason || null });
 }
 
 export async function handleLogin(req) {
@@ -405,11 +402,7 @@ export async function handleForgot(req) {
     const expiresAt = Date.now() + RESET_MINUTES * 60000;
     savePasswordReset(hashToken(token), user.id, expiresAt);
     const link = resetBaseUrl(req) + '/reset-password.html?token=' + token;
-    try {
-      await sendPasswordResetEmail(user.email, link);
-    } catch (e) {
-      console.error('[mail] Could not send the reset email:', e.message);
-    }
+    await sendPasswordResetEmail(user.email, link);
   }
   return json({ ok: true });
 }

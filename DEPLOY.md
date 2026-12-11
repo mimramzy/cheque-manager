@@ -111,6 +111,25 @@ the server as `bun`. A volume mounted by Railway is owned by root, so this step
 is needed before SQLite can write the database. You do not need
 `RAILWAY_RUN_UID`.
 
+## Email does not arrive
+
+Open `https://your-domain/health`. The `mail` part says if the server has a
+key and which sender it uses.
+
+- `configured: false` means `RESEND_API_KEY` is missing. The confirm link is
+  then only printed in the deploy log, so no email goes out. Add the key and
+  redeploy.
+- `fromIsTest: true` means the sender is `onboarding@resend.dev`. Resend only
+  delivers that sender to the address of your own Resend account. Add and
+  verify a domain in Resend, then set `EMAIL_FROM` to an address on it, for
+  example `Cheque Manager <no-reply@yourdomain.com>`.
+- The deploy log shows the reason when Resend refuses a message, for example
+  `[mail] Resend refused confirm link ... 403`.
+
+A sign-up succeeds even when the email fails: the account is made and the page
+says the email did not go out. After you fix the settings, the user can use
+**Send the link again** on the sign-up page.
+
 ## Users can sign in
 
 The Dockerfile only ships the runtime. It does not create accounts; people

@@ -157,8 +157,17 @@
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ email: verifyEmail })
-    }).then(function () {
-      $('verifyText').textContent = 'If that address still needs confirming, a new link is on its way.';
+    }).then(function (res) {
+      return res.json();
+    }).then(function (body) {
+      if (body && body.emailSent === false) {
+        btn.disabled = false;
+        btn.textContent = 'Send the link again';
+        $('verifyText').textContent =
+          'We could not send the email. Wait a minute, then tap the button again.';
+        return;
+      }
+      $('verifyText').textContent = 'A new link is on its way. Check the spam folder too.';
       btn.hidden = true;
     }).catch(function () {
       btn.disabled = false;
@@ -205,6 +214,13 @@
         return;
       }
       if (result.body && result.body.needVerify) {
+        if (result.body.emailSent === false) {
+          showVerify(
+            email,
+            'We made your account, but the email did not go out. Tap "Send the link again" in a moment.'
+          );
+          return;
+        }
         showVerify(
           email,
           'We sent a confirm link to ' + email + '. Open it to finish signing up. Check the spam folder too.'

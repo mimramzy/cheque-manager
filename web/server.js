@@ -18,6 +18,7 @@ import {
   readJson
 } from './auth.js';
 import { getStore, saveStore, dropOldPendingUsers } from './db.js';
+import { mailConfig } from './mailer.js';
 
 // Web-only pages live in web/public. The app itself is the same client that the
 // Android app packages, so there is only one copy of the HTML, CSS and JS.
@@ -312,9 +313,19 @@ const server = Bun.serve({
     const url = new URL(req.url);
     const pathname = url.pathname;
 
-    // Used by the Docker health check. No login and no data needed.
+    // Used by the Docker health check. No login and no data needed. The mail
+    // part shows if the server can send email, without leaking the key.
     if (pathname === '/health') {
-      return json({ ok: true, uptime: Math.round(process.uptime()) });
+      const mail = mailConfig();
+      return json({
+        ok: true,
+        uptime: Math.round(process.uptime()),
+        mail: {
+          configured: mail.apiKey.length > 0,
+          from: mail.from,
+          fromIsTest: mail.from.indexOf('onboarding@resend.dev') !== -1
+        }
+      });
     }
 
     if (pathname.startsWith('/api/')) {
