@@ -128,6 +128,19 @@ export function deleteSessionsForUser(userId) {
   dropUserSessions.run(userId);
 }
 
+const dropStoreRow = db.query('DELETE FROM stores WHERE user_id = ?1');
+const dropUserRow = db.query('DELETE FROM users WHERE id = ?1');
+
+// Remove the account and all rows that belong to it, in one transaction.
+export function deleteAccount(userId) {
+  db.transaction(() => {
+    dropStoreRow.run(userId);
+    dropUserSessions.run(userId);
+    clearResets.run(userId);
+    dropUserRow.run(userId);
+  })();
+}
+
 function parseStored(raw) {
   try {
     return JSON.parse(raw);

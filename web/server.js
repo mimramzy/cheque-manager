@@ -7,6 +7,8 @@ import {
   handleLogout,
   handleForgot,
   handleReset,
+  handleExport,
+  handleDeleteAccount,
   readJson
 } from './auth.js';
 import { getStore, saveStore } from './db.js';
@@ -212,6 +214,16 @@ async function api(req, pathname) {
       return json({ ok: true, version: result.version, updatedAt: result.updatedAt });
     }
     return json({ error: 'Method not allowed.' }, 405);
+  }
+
+  if (pathname === '/api/account/export' && req.method === 'GET') {
+    if (!user) return json({ error: 'Not signed in.' }, 401);
+    return handleExport(req);
+  }
+
+  if (pathname === '/api/account/delete' && req.method === 'POST') {
+    if (!user) return json({ error: 'Not signed in.' }, 401);
+    return handleDeleteAccount(req);
   }
 
   return json({ error: 'Not found.' }, 404);

@@ -40,7 +40,19 @@ cheque manager, check tracker, payment tracker, cheque book, due date reminder, 
 Host store-listing/privacy-policy.html (e.g. GitHub Pages) and paste the public URL in Play Console.
 
 === DATA SAFETY (Play Console form answers) ===
-- Data collected: None collected by the app itself; if AdMob enabled, AdMob collects advertising ID, IP, usage for ads.
-- Data shared: None by app; AdMob as above.
-- Data handling: Encrypted in transit (AdMob HTTPS), data can be deleted by uninstalling.
-- Account creation: Not required.
+The Play form covers the Android app only. The web app is a separate website
+with accounts, and the privacy policy describes both.
+
+- Data collected by the app: none. Cheques, photos, settings and backups stay
+  in the app's private storage on the device.
+- Data shared by the app: none, except AdMob. With ads on, Google AdMob collects
+  the advertising ID, IP address and basic usage data to serve and measure ads.
+- Encrypted in transit: yes. AdMob traffic uses HTTPS.
+- Deletion: the user deletes everything by using "Delete all cheques",
+  clearing the app data, or uninstalling the app.
+- Account creation in the app: not required.
+- Web app (not part of this form): an account holds email, an optional name, a
+  hashed password and the user's cheques. The user downloads all of it as JSON
+  and deletes the account from Settings, Account. Say "Yes" to account creation
+  only if you also publish a listing for the web app.
+- Privacy policy must cover both the offline app and the web account.

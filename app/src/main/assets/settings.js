@@ -31,7 +31,8 @@
         '<h3>Information we collect</h3>' +
         '<p>None. The App does not require an account, an internet connection, or any personal information to function. No analytics, tracking, or telemetry is performed.</p>' +
         '<h3>Third-party advertising</h3>' +
-        '<p>If advertising is enabled in a future version, third-party vendors, including Google, may use cookies or similar technologies to serve ads based on your visits to this and other apps. You may opt out of personalised advertising through your device settings or the vendor’s opt-out tools. This Privacy Policy will be updated before any such change.</p>' +
+        '<p>The App shows ads from Google AdMob. Google may collect your advertising ID, IP address and basic usage data to serve and measure ads, under Google’s privacy policy. You may opt out of personalised advertising through your device settings.</p>' +
+        '<p>The separate web app uses an account to store your cheques on our server. In its Settings, “Account”, you can download all of your data or delete your account.</p>' +
         '<h3>Data storage and security</h3>' +
         '<p>Data is stored in the device’s local storage. You are responsible for keeping backups, which the App can create on demand or automatically on a daily basis. We cannot recover data lost from a device.</p>' +
         '<h3>Children’s privacy</h3>' +

@@ -62,6 +62,77 @@
     if (syncEl) syncEl.textContent = text ? '· ' + text : '';
   }
 
+  /* ---------- account data in Settings (web only) ---------- */
+  function accountButton(id, text, danger) {
+    var btn = document.createElement('button');
+    btn.className = 'list-btn';
+    btn.id = id;
+    btn.type = 'button';
+    var label = document.createElement('span');
+    label.textContent = text;
+    if (danger) label.style.color = 'var(--danger)';
+    var chev = document.createElement('span');
+    chev.className = 'chev';
+    chev.textContent = '›';
+    btn.appendChild(label);
+    btn.appendChild(chev);
+    return btn;
+  }
+
+  function addAccountSection() {
+    var body = document.querySelector('#settingsOverlay .sheet-body');
+    if (!body) return;
+    var head = document.createElement('p');
+    head.className = 'group-label';
+    head.textContent = 'Account';
+    body.insertBefore(head, body.querySelector('.hint'));
+    body.insertBefore(accountButton('cmExportData', 'Download my data (JSON)', false), body.querySelector('.hint'));
+    body.insertBefore(accountButton('cmDeleteAccount', 'Delete my account', true), body.querySelector('.hint'));
+
+    var exportBtn = document.getElementById('cmExportData');
+    if (exportBtn) {
+      exportBtn.addEventListener('click', function () {
+        window.location.href = '/api/account/export';
+      });
+    }
+
+    var deleteBtn = document.getElementById('cmDeleteAccount');
+    if (deleteBtn) {
+      deleteBtn.addEventListener('click', function () {
+        var sure = window.confirm(
+          'Delete the account for ' + user.email + ' and all of its cheques? This cannot be undone.'
+        );
+        if (!sure) return;
+        var password = window.prompt('Type your password to confirm. Your data will be deleted now.');
+        if (!password) return;
+        deleteBtn.disabled = true;
+        fetch('/api/account/delete', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ password: password })
+        }).then(function (res) {
+          return res.json().catch(function () { return {}; }).then(function (body) {
+            if (!res.ok) throw new Error(body.error || 'Could not delete the account.');
+            try {
+              Object.keys(localStorage).forEach(function (key) {
+                if (key.indexOf('cheque.') === 0) localStorage.removeItem(key);
+              });
+            } catch (e) {}
+            window.alert('Your account and all of its cheques were deleted.');
+            window.location.replace('/login.html');
+          });
+        }).catch(function (err) {
+          deleteBtn.disabled = false;
+          var msg = err && err.message ? err.message : 'Could not delete the account.';
+          if (msg.indexOf('Failed to fetch') !== -1) msg = 'No connection. Nothing was deleted.';
+          window.alert(msg);
+        });
+      });
+    }
+  }
+
+  addAccountSection();
+
   /* ---------- merge per cheque ---------- */
   function mergeTimes(local, remote, key) {
     var out = {};

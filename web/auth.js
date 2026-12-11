@@ -11,7 +11,9 @@ import {
   markPasswordResetUsed,
   clearPasswordResets,
   updatePassword,
-  deleteSessionsForUser
+  deleteSessionsForUser,
+  deleteAccount,
+  getStore
 } from './db.js';
 
 export const COOKIE = 'cm_session';
@@ -136,6 +138,48 @@ export async function handleLogin(req) {
 
 export function handleLogout(req) {
   return json({ ok: true }, 200, { 'set-cookie': clearSession(req) });
+}
+
+// Everything the account holds, as one JSON file to download.
+export function handleExport(req) {
+  const user = currentUser(req);
+  if (!user) return json({ error: 'Not signed in.' }, 401);
+  const store = getStore(user.id);
+  const day = new Date().toISOString().slice(0, 10);
+  const payload = {
+    app: 'Cheque Manager',
+    format: 'cheque-manager-export',
+    formatVersion: 1,
+    exportedAt: new Date().toISOString(),
+    account: {
+      email: user.email,
+      name: user.name,
+      createdAt: new Date(user.created_at).toISOString()
+    },
+    cheques: store.data,
+    savedAt: store.updatedAt ? new Date(store.updatedAt).toISOString() : null
+  };
+  return json(payload, 200, {
+    'content-disposition': 'attachment; filename="cheque-manager-data-' + day + '.json"'
+  });
+}
+
+// Deletes the account and every cheque. The password must be typed again.
+export async function handleDeleteAccount(req) {
+  const user = currentUser(req);
+  if (!user) return json({ error: 'Not signed in.' }, 401);
+  let body;
+  try {
+    body = await readJson(req);
+  } catch (e) {
+    return json({ error: 'Enter your password.' }, 400);
+  }
+  const password = String(body.password || '');
+  if (!password) return json({ error: 'Enter your password.' }, 400);
+  const ok = await Bun.password.verify(password, user.pass_hash);
+  if (!ok) return json({ error: 'Wrong password. Nothing was deleted.' }, 403);
+  deleteAccount(user.id);
+  return json({ ok: true }, 200, { 'set-cookie': cookieHeader(req, '', 0) });
 }
 
 const RESET_MINUTES = 60;
