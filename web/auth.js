@@ -164,6 +164,48 @@ export function handleExport(req) {
   });
 }
 
+function csvCell(value) {
+  const s = String(value == null ? '' : value);
+  return /["\n,]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+
+// One row per cheque, with the same columns the app's CSV export and import
+// use, so a spreadsheet or the app can read it back.
+export function handleExportCsv(req) {
+  const user = currentUser(req);
+  if (!user) return json({ error: 'Not signed in.' }, 401);
+  const store = getStore(user.id);
+  const data = store.data || {};
+  const items = Array.isArray(data.items) ? data.items.slice() : [];
+  const fallbackCurrency = (data.settings && data.settings.currency) || '';
+  const today = new Date().toISOString().slice(0, 10);
+  const header = [
+    'Partner', 'Amount', 'Currency', 'Cheque number', 'Bank',
+    'Issue date', 'Due date', 'Status', 'Notes', 'Direction'
+  ];
+  const lines = [header.join(',')];
+  items
+    .sort((a, b) => (String(a.dueDate || '') < String(b.dueDate || '') ? -1 : 1))
+    .forEach((c) => {
+      const overdue = c.status === 'pending' && c.dueDate && c.dueDate < today;
+      lines.push(
+        [
+          c.partner, c.amount, c.currency || fallbackCurrency, c.number, c.bank,
+          c.issueDate, c.dueDate, overdue ? 'overdue' : c.status, c.notes,
+          c.direction === 'in' ? 'in' : 'out'
+        ].map(csvCell).join(',')
+      );
+    });
+  return new Response('\uFEFF' + lines.join('\r\n') + '\r\n', {
+    status: 200,
+    headers: {
+      'content-type': 'text/csv; charset=utf-8',
+      'content-disposition': 'attachment; filename="cheque-manager-cheques-' + today + '.csv"',
+      'cache-control': 'no-store'
+    }
+  });
+}
+
 // Deletes the account and every cheque. The password must be typed again.
 export async function handleDeleteAccount(req) {
   const user = currentUser(req);

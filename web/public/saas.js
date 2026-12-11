@@ -87,12 +87,20 @@
     head.textContent = 'Account';
     body.insertBefore(head, body.querySelector('.hint'));
     body.insertBefore(accountButton('cmExportData', 'Download my data (JSON)', false), body.querySelector('.hint'));
+    body.insertBefore(accountButton('cmExportCsv', 'Download cheques (CSV)', false), body.querySelector('.hint'));
     body.insertBefore(accountButton('cmDeleteAccount', 'Delete my account', true), body.querySelector('.hint'));
 
     var exportBtn = document.getElementById('cmExportData');
     if (exportBtn) {
       exportBtn.addEventListener('click', function () {
         window.location.href = '/api/account/export';
+      });
+    }
+
+    var csvBtn = document.getElementById('cmExportCsv');
+    if (csvBtn) {
+      csvBtn.addEventListener('click', function () {
+        window.location.href = '/api/account/export.csv';
       });
     }
 

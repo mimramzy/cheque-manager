@@ -8,6 +8,7 @@ import {
   handleForgot,
   handleReset,
   handleExport,
+  handleExportCsv,
   handleDeleteAccount,
   readJson
 } from './auth.js';
@@ -219,6 +220,11 @@ async function api(req, pathname) {
   if (pathname === '/api/account/export' && req.method === 'GET') {
     if (!user) return json({ error: 'Not signed in.' }, 401);
     return handleExport(req);
+  }
+
+  if (pathname === '/api/account/export.csv' && req.method === 'GET') {
+    if (!user) return json({ error: 'Not signed in.' }, 401);
+    return handleExportCsv(req);
   }
 
   if (pathname === '/api/account/delete' && req.method === 'POST') {

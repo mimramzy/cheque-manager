@@ -52,7 +52,8 @@ with accounts, and the privacy policy describes both.
   clearing the app data, or uninstalling the app.
 - Account creation in the app: not required.
 - Web app (not part of this form): an account holds email, an optional name, a
-  hashed password and the user's cheques. The user downloads all of it as JSON
-  and deletes the account from Settings, Account. Say "Yes" to account creation
+  hashed password and the user's cheques. The user downloads all of it as JSON,
+  downloads the cheque table as CSV, and deletes the account from Settings,
+  Account. Say "Yes" to account creation
   only if you also publish a listing for the web app.
 - Privacy policy must cover both the offline app and the web account.
