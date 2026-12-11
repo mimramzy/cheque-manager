@@ -10,9 +10,14 @@ import {
   handleExport,
   handleExportCsv,
   handleDeleteAccount,
+  handleVerify,
+  handleResendVerify,
+  handleTokenLogin,
+  handleTokenRevoke,
+  handleRevokeAllTokens,
   readJson
 } from './auth.js';
-import { getStore, saveStore } from './db.js';
+import { getStore, saveStore, dropOldPendingUsers } from './db.js';
 
 // Web-only pages live in web/public. The app itself is the same client that the
 // Android app packages, so there is only one copy of the HTML, CSS and JS.
@@ -38,6 +43,21 @@ const SECURITY_HEADERS = {
   'x-frame-options': 'DENY',
   'referrer-policy': 'same-origin'
 };
+
+// The Android page runs from file://, so its origin is "null". It logs in with
+// a bearer token, not a cookie, which is why a wildcard origin is safe here.
+const CORS_HEADERS = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-methods': 'GET, POST, PUT, OPTIONS',
+  'access-control-allow-headers': 'authorization, content-type',
+  'access-control-max-age': '86400'
+};
+
+function withCors(res) {
+  const headers = new Headers(res.headers);
+  Object.keys(CORS_HEADERS).forEach((key) => headers.set(key, CORS_HEADERS[key]));
+  return new Response(res.body, { status: res.status, headers });
+}
 
 const indexTemplate = readFileSync(join(CLIENT, 'index.html'), 'utf8');
 
@@ -166,6 +186,27 @@ async function api(req, pathname) {
     return handleReset(req);
   }
 
+  if (pathname === '/api/auth/token' && req.method === 'POST') {
+    if (tooManyAttempts(ip)) return json({ error: 'Too many tries. Wait 10 minutes.' }, 429);
+    const res = await handleTokenLogin(req);
+    noteAttempt(ip, res.status >= 400);
+    return res;
+  }
+
+  if (pathname === '/api/auth/token/revoke' && req.method === 'POST') {
+    return handleTokenRevoke(req);
+  }
+
+  if (pathname === '/api/auth/verify' && req.method === 'POST') {
+    return handleVerify(req);
+  }
+
+  if (pathname === '/api/auth/resend-verify' && req.method === 'POST') {
+    if (resetTooOften(ip)) return json({ ok: true });
+    noteResetAsked(ip);
+    return handleResendVerify(req);
+  }
+
   if (pathname === '/api/auth/logout' && req.method === 'POST') {
     return handleLogout(req);
   }
@@ -227,6 +268,11 @@ async function api(req, pathname) {
     return handleExportCsv(req);
   }
 
+  if (pathname === '/api/account/revoke-tokens' && req.method === 'POST') {
+    if (!user) return json({ error: 'Not signed in.' }, 401);
+    return handleRevokeAllTokens(req);
+  }
+
   if (pathname === '/api/account/delete' && req.method === 'POST') {
     if (!user) return json({ error: 'Not signed in.' }, 401);
     return handleDeleteAccount(req);
@@ -272,11 +318,14 @@ const server = Bun.serve({
     }
 
     if (pathname.startsWith('/api/')) {
+      if (req.method === 'OPTIONS') {
+        return new Response(null, { status: 204, headers: CORS_HEADERS });
+      }
       try {
-        return await api(req, pathname);
+        return withCors(await api(req, pathname));
       } catch (e) {
         console.error('api error', e);
-        return json({ error: 'Something went wrong.' }, 500);
+        return withCors(json({ error: 'Something went wrong.' }, 500));
       }
     }
 
@@ -302,5 +351,15 @@ const server = Bun.serve({
     return new Response('Not found', { status: 404, headers: SECURITY_HEADERS });
   }
 });
+
+// Unconfirmed sign-ups only hold an email for a week. Clean at start, on each
+// sign-up, and every 6 hours so a long run does not keep them.
+function cleanPendingUsers() {
+  const removed = dropOldPendingUsers(Date.now() - 7 * 86400000);
+  if (removed > 0) console.log('[cleanup] removed ' + removed + ' unconfirmed account(s)');
+}
+
+cleanPendingUsers();
+setInterval(cleanPendingUsers, 6 * 3600 * 1000);
 
 console.log('Cheque Manager web app on http://' + HOST + ':' + server.port);

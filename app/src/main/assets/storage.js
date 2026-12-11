@@ -126,7 +126,11 @@
     });
     if (hasBridge('setData')) {
       try {
-        if (bridge().setData(payload)) return;
+        if (bridge().setData(payload)) {
+          // The app keeps the store natively, so ask for a sync here too.
+          if (window.cmCloudPush) window.cmCloudPush();
+          return;
+        }
       } catch (e) { /* fall through */ }
     }
     try {

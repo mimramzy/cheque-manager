@@ -1,8 +1,9 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { sendPasswordResetEmail } from './mailer.js';
+import { sendPasswordResetEmail, sendVerifyEmail } from './mailer.js';
 import {
   createUser,
   findUserByEmail,
+  findUserById,
   createSession,
   userForSession,
   endSession,
@@ -13,7 +14,18 @@ import {
   updatePassword,
   deleteSessionsForUser,
   deleteAccount,
-  getStore
+  getStore,
+  updatePendingUser,
+  dropOldPendingUsers,
+  isVerified,
+  saveEmailVerification,
+  findEmailVerification,
+  confirmEmail,
+  createApiToken,
+  revokeAllApiTokens,
+  findApiToken,
+  touchApiToken,
+  revokeApiToken
 } from './db.js';
 
 export const COOKIE = 'cm_session';
@@ -32,7 +44,16 @@ export function sessionToken(req) {
   return parseCookies(req)[COOKIE] || '';
 }
 
+// The app sends a bearer token. The web keeps its session cookie.
 export function currentUser(req) {
+  const auth = (req.headers.get('authorization') || '').trim();
+  const match = /^Bearer\s+([a-f0-9]{64})$/i.exec(auth);
+  if (match) {
+    const row = findApiToken(hashToken(match[1]));
+    if (!row || row.expires_at < Date.now()) return null;
+    touchApiToken(row.token_hash);
+    return findUserById(row.user_id);
+  }
   return userForSession(sessionToken(req));
 }
 
@@ -99,21 +120,139 @@ export async function handleSignup(req) {
   if (!email) return json({ error: 'Enter a valid email address.' }, 400);
   if (password.length < 8) return json({ error: 'Use a password of 8 characters or more.' }, 400);
   if (password.length > 200) return json({ error: 'That password is too long.' }, 400);
-  if (findUserByEmail(email)) {
-    return json({ error: 'An account with this email already exists. Log in instead.' }, 409);
-  }
+  // Clean on sign-up too, so a long-running server keeps the 7-day promise.
+  dropOldPendingUsers(Date.now() - 7 * 86400000);
   const hash = await Bun.password.hash(password);
+  const existing = findUserByEmail(email);
+  if (existing) {
+    if (isVerified(existing)) {
+      return json({ error: 'An account with this email already exists. Log in instead.' }, 409);
+    }
+    // The address is not confirmed yet, so this try replaces the first one:
+    // the user must be able to log in with the password typed just now.
+    updatePendingUser(existing.id, name, hash);
+    await sendVerification(req, existing);
+    return json({ ok: true, needVerify: true, email }, 200);
+  }
+
   let user;
   try {
     user = createUser(email, name, hash);
   } catch (e) {
     return json({ error: 'An account with this email already exists. Log in instead.' }, 409);
   }
+  await sendVerification(req, user);
+  // No session yet: the address must be confirmed first.
+  return json({ ok: true, needVerify: true, email }, 201);
+}
+
+const TOKEN_DAYS = 90;
+
+// Log in from the app. Only a confirmed email gets a token.
+export async function handleTokenLogin(req) {
+  let body;
+  try {
+    body = await readJson(req);
+  } catch (e) {
+    return json({ error: 'Enter valid details.' }, 400);
+  }
+  const email = normaliseEmail(body.email);
+  const password = String(body.password || '');
+  if (!email || !password) return json({ error: 'Enter your email and password.' }, 400);
+  const user = findUserByEmail(email);
+  const ok = user ? await Bun.password.verify(password, user.pass_hash) : false;
+  if (!ok) return json({ error: 'Wrong email or password.' }, 401);
+  if (!isVerified(user)) {
+    return json(
+      {
+        error: 'Confirm your email first. Open the link we sent to ' + user.email + '.',
+        needVerify: true
+      },
+      403
+    );
+  }
+  const token = randomBytes(32).toString('hex');
+  const expiresAt = Date.now() + TOKEN_DAYS * 86400000;
+  createApiToken(hashToken(token), user.id, expiresAt);
+  return json({
+    ok: true,
+    token: token,
+    expiresAt: new Date(expiresAt).toISOString(),
+    user: { email: user.email, name: user.name }
+  });
+}
+
+// Cuts off every phone that holds a token. The web session keeps working.
+export function handleRevokeAllTokens(req) {
+  const user = currentUser(req);
+  if (!user) return json({ error: 'Not signed in.' }, 401);
+  const revoked = revokeAllApiTokens(user.id);
+  return json({ ok: true, revoked: revoked });
+}
+
+// Ends the token that made this request. Signing out on the phone calls this.
+export function handleTokenRevoke(req) {
+  const auth = (req.headers.get('authorization') || '').trim();
+  const match = /^Bearer\s+([a-f0-9]{64})$/i.exec(auth);
+  if (match) {
+    const row = findApiToken(hashToken(match[1]));
+    if (row) revokeApiToken(row.token_hash);
+  }
+  return json({ ok: true });
+}
+
+const VERIFY_HOURS = 24;
+
+async function sendVerification(req, user) {
+  const token = randomBytes(32).toString('hex');
+  saveEmailVerification(hashToken(token), user.id, Date.now() + VERIFY_HOURS * 3600000);
+  const link = resetBaseUrl(req) + '/verify-email.html?token=' + token;
+  try {
+    await sendVerifyEmail(user.email, link);
+  } catch (e) {
+    console.error('[mail] Could not send the confirm email:', e.message);
+  }
+}
+
+export async function handleVerify(req) {
+  let body;
+  try {
+    body = await readJson(req);
+  } catch (e) {
+    return json({ error: 'This link is not valid. Ask for a new one.' }, 400);
+  }
+  const token = String(body.token || '').trim();
+  if (!/^[a-f0-9]{64}$/.test(token)) {
+    return json({ error: 'This link is not valid. Ask for a new one.' }, 400);
+  }
+  const row = findEmailVerification(hashToken(token));
+  if (!row || row.used_at || row.expires_at < Date.now()) {
+    return json({ error: 'This link has expired. Ask for a new one.' }, 400);
+  }
+  const user = findUserById(row.user_id);
+  if (!user) return json({ error: 'This account no longer exists.' }, 400);
+  confirmEmail(user.id, row.token_hash);
+  const fresh = findUserById(user.id);
   return json(
-    { ok: true, user: { email: user.email, name: user.name } },
-    201,
-    { 'set-cookie': startSession(req, user) }
+    { ok: true, user: { email: fresh.email, name: fresh.name } },
+    200,
+    { 'set-cookie': startSession(req, fresh) }
   );
+}
+
+// Always answers the same way, so the page cannot find out which emails exist.
+export async function handleResendVerify(req) {
+  let body;
+  try {
+    body = await readJson(req);
+  } catch (e) {
+    return json({ error: 'Enter a valid email address.' }, 400);
+  }
+  const email = normaliseEmail(body.email);
+  if (!email) return json({ error: 'Enter a valid email address.' }, 400);
+  const user = findUserByEmail(email);
+  if (user && !isVerified(user)) await sendVerification(req, user);
+  return json({ ok: true });
 }
 
 export async function handleLogin(req) {
@@ -129,6 +268,15 @@ export async function handleLogin(req) {
   const user = findUserByEmail(email);
   const ok = user ? await Bun.password.verify(password, user.pass_hash) : false;
   if (!ok) return json({ error: 'Wrong email or password.' }, 401);
+  if (!isVerified(user)) {
+    return json(
+      {
+        error: 'Confirm your email first. Open the link we sent to ' + user.email + '.',
+        needVerify: true
+      },
+      403
+    );
+  }
   return json(
     { ok: true, user: { email: user.email, name: user.name } },
     200,

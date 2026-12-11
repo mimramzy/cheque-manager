@@ -110,7 +110,8 @@
 
     $('statDueSoon').textContent = String(dueSoon);
     $('statOverdue').textContent = String(overdue);
-    $('statCleared').textContent = String(cleared);
+    var clearedEl = $('statCleared');
+    if (clearedEl) clearedEl.textContent = String(cleared);
 
     var consLine = $('consolidatedLine');
     if (consLine) {

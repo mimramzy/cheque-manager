@@ -53,8 +53,8 @@
       restore: 'Restore', noBackups: 'No backups yet.',       exportJson: 'Export backup (JSON)', exportEncrypted: 'Export encrypted backup',
       backupPassword: 'Backup password',
       exportCsv: 'Export spreadsheet (CSV)', shareStatement: 'Share statement',
-      sharePdf: 'Share PDF',
-      savePdf: 'Save PDF',
+      sharePdf: 'Share',
+      savePdf: 'Save',
       reportTitle: 'Cheque report', reportEmpty: 'No cheques match this view.',
       toastPdfFail: 'Could not create the PDF',
       importFile: 'Import from file', data: 'Data', deleteAll: 'Delete all cheques',
@@ -362,7 +362,7 @@
 
   /* ---------- dashboard boxes ---------- */
   var DASH_LABELS = {
-    due7: 'statDueLabel', overdue: 'statOverdueLabel', cleared: 'statClearedLabel',
+    due7: 'statDueLabel', overdue: 'statOverdueLabel',
     next30: 'next30', next60: 'next60', next90: 'next90'
   };
 
@@ -374,7 +374,6 @@
     var cur = state.settings.currency;
     if ((c.currency || cur) !== cur) return false;
     if ((c.direction || 'out') !== 'out') return false;
-    if (state.dash === 'cleared') return c.status === 'cleared';
     if (c.status !== 'pending') return false;
     if (state.dash === 'overdue') return isOverdue(c);
     var days = daysUntil(c.dueDate);

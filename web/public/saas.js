@@ -88,6 +88,7 @@
     body.insertBefore(head, body.querySelector('.hint'));
     body.insertBefore(accountButton('cmExportData', 'Download my data (JSON)', false), body.querySelector('.hint'));
     body.insertBefore(accountButton('cmExportCsv', 'Download cheques (CSV)', false), body.querySelector('.hint'));
+    body.insertBefore(accountButton('cmRevokeTokens', 'Sign out all phones and apps', false), body.querySelector('.hint'));
     body.insertBefore(accountButton('cmDeleteAccount', 'Delete my account', true), body.querySelector('.hint'));
 
     var exportBtn = document.getElementById('cmExportData');
@@ -101,6 +102,35 @@
     if (csvBtn) {
       csvBtn.addEventListener('click', function () {
         window.location.href = '/api/account/export.csv';
+      });
+    }
+
+    var revokeBtn = document.getElementById('cmRevokeTokens');
+    if (revokeBtn) {
+      revokeBtn.addEventListener('click', function () {
+        var sure = window.confirm(
+          'Sign out every phone and app that uses this account? They will need your password again.'
+        );
+        if (!sure) return;
+        revokeBtn.disabled = true;
+        fetch('/api/account/revoke-tokens', { method: 'POST' })
+          .then(function (res) {
+            return res.json().catch(function () { return {}; }).then(function (body) {
+              if (!res.ok) throw new Error(body.error || 'Could not sign out the phones.');
+              var n = Number(body.revoked) || 0;
+              window.alert(
+                n === 0
+                  ? 'No phones or apps were signed in.'
+                  : n + (n === 1 ? ' phone or app' : ' phones or apps') + ' signed out.'
+              );
+            });
+          })
+          .catch(function (err) {
+            window.alert(err && err.message ? err.message : 'Could not sign out the phones.');
+          })
+          .then(function () {
+            revokeBtn.disabled = false;
+          });
       });
     }
 
@@ -141,18 +171,8 @@
 
   addAccountSection();
 
-  /* ---------- merge per cheque ---------- */
-  function mergeTimes(local, remote, key) {
-    var out = {};
-    [local[key], remote[key]].forEach(function (map) {
-      if (!map || typeof map !== 'object') return;
-      Object.keys(map).forEach(function (id) {
-        var at = Number(map[id]) || 0;
-        if (at > (out[id] || 0)) out[id] = at;
-      });
-    });
-    return out;
-  }
+  /* ---------- merge per cheque (logic lives in sync-core.js) ---------- */
+  var mergeData = window.ChequeSync.mergeData;
 
   function localView() {
     return {
@@ -163,56 +183,6 @@
       deletions: state.deletions || {},
       purges: state.purges || {}
     };
-  }
-
-  function mergeData(local, remote) {
-    var deletions = mergeTimes(local, remote, 'deletions');
-    var purges = mergeTimes(local, remote, 'purges');
-
-    var best = {};
-    function take(list, trashed) {
-      if (!Array.isArray(list)) return;
-      list.forEach(function (item) {
-        if (!item || !item.id) return;
-        var at = Number(item.updatedAt) || 0;
-        var current = best[item.id];
-        // On a tie keep the deleted copy, so a cheque does not come back.
-        if (!current || at > current.at || (at === current.at && trashed && !current.trashed)) {
-          best[item.id] = { item: item, at: at, trashed: trashed };
-        }
-      });
-    }
-    take(remote.items, false);
-    take(local.items, false);
-    take(remote.trash, true);
-    take(local.trash, true);
-
-    var out = {
-      items: [],
-      trash: [],
-      settings: local.settings,
-      settingsAt: 0,
-      deletions: deletions,
-      purges: purges
-    };
-    Object.keys(best).forEach(function (id) {
-      var row = best[id];
-      var purged = purges[id];
-      if (purged && purged >= row.at) return;
-      if (row.trashed) {
-        out.trash.push(row.item);
-        return;
-      }
-      var gone = deletions[id];
-      if (gone && gone >= row.at) return;
-      out.items.push(row.item);
-    });
-
-    var localAt = Number(local.settingsAt) || 0;
-    var remoteAt = Number(remote.settingsAt) || 0;
-    out.settings = remoteAt > localAt ? remote.settings : local.settings;
-    out.settingsAt = Math.max(localAt, remoteAt);
-    return out;
   }
 
   function applyMerged(merged) {

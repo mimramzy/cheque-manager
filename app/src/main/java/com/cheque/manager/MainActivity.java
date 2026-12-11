@@ -79,6 +79,9 @@ public class MainActivity extends Activity {
     private static final int REQ_NOTIFICATIONS = 2001;
     private static final int REQ_STORAGE = 2002;
     private static final String PREFS = "cheque_store";
+    // The signed-in account and its app token. Kept apart from the cheques and
+    // never exposed to the page's localStorage.
+    private static final String ACCOUNT_PREFS = "cheque_account";
     private static final int PDF_PAGE_W = 595;
     private static final int PDF_PAGE_H = 842;
     private static final int PDF_MARGIN = 36;
@@ -816,6 +819,32 @@ public class MainActivity extends Activity {
     }
 
     public class Bridge {
+        @JavascriptInterface
+        public String getAccount() {
+            SharedPreferences prefs = getSharedPreferences(ACCOUNT_PREFS, Context.MODE_PRIVATE);
+            return prefs.getString("account", "");
+        }
+
+        @JavascriptInterface
+        public boolean saveAccount(String json) {
+            if (json == null || json.length() > 4000) return false;
+            try {
+                JSONObject account = new JSONObject(json);
+                if (account.optString("token").length() < 32) return false;
+                if (account.optString("email").length() == 0) return false;
+            } catch (Exception e) {
+                return false;
+            }
+            SharedPreferences prefs = getSharedPreferences(ACCOUNT_PREFS, Context.MODE_PRIVATE);
+            return prefs.edit().putString("account", json).commit();
+        }
+
+        @JavascriptInterface
+        public void clearAccount() {
+            SharedPreferences prefs = getSharedPreferences(ACCOUNT_PREFS, Context.MODE_PRIVATE);
+            prefs.edit().remove("account").commit();
+        }
+
         @JavascriptInterface
         public String getData() {
             SharedPreferences prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
