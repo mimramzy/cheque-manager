@@ -91,6 +91,26 @@ Render, Railway, Fly.io and similar hosts can build this Dockerfile too. Use
 the repository root as the build context (not `web/`), and mount a persistent
 disk at `/app/web/data`.
 
+## Railway
+
+`railway.json` in the repository root sets the Dockerfile builder and the
+`/health` check. On Railway:
+
+1. Create a project and choose **Deploy from GitHub repo**, then pick this
+   repository. Leave the root directory as the repository root.
+2. Add a volume and set its mount path to `/app/web/data`.
+3. Add the variables `PUBLIC_URL`, `RESEND_API_KEY` and `EMAIL_FROM`.
+4. Generate a domain, then open it.
+
+Do not add `VOLUME` to the Dockerfile: Railway refuses to build an image that
+contains it. Do not set `HOST`: the entrypoint always uses `0.0.0.0`, and the
+server reads the `PORT` that Railway gives it.
+
+The image starts as root, gives `/app/web/data` to the `bun` user, then runs
+the server as `bun`. A volume mounted by Railway is owned by root, so this step
+is needed before SQLite can write the database. You do not need
+`RAILWAY_RUN_UID`.
+
 ## Users can sign in
 
 The Dockerfile only ships the runtime. It does not create accounts; people

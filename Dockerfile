@@ -7,10 +7,14 @@ WORKDIR /app
 
 COPY app/src/main/assets ./app/src/main/assets
 COPY web ./web
+COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
-RUN mkdir -p /app/web/data && chown -R bun:bun /app/web
-
-# The database lives in web/data. Attach a volume there to keep it.
+# The entrypoint starts as root, gives the data folder to `bun`, then drops
+# root. Railway mounts a volume at /app/web/data as root, so a plain non-root
+# start cannot write the SQLite database there.
+RUN chmod +x /usr/local/bin/docker-entrypoint.sh \
+ && mkdir -p /app/web/data \
+ && chown -R bun:bun /app/web
 
 ENV HOST=0.0.0.0
 ENV PORT=3000
@@ -20,9 +24,8 @@ EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
   CMD bun -e "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
 
-USER bun
 WORKDIR /app/web
 
-# Always listen on all interfaces. The assignment wins over an env file that
-# sets HOST, so the published port works. PORT from the env file still applies.
-CMD ["sh", "-c", "HOST=0.0.0.0 exec bun server.js"]
+# The entrypoint needs root to own the volume, and then drops to `bun`.
+USER root
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
