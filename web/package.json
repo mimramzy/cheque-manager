@@ -1,8 +1,8 @@
 {
-  "name": "cheque-manager-web",
+  "name": "cheque-manager",
   "version": "1.0.0",
   "private": true,
-  "description": "Cheque Manager web app with user accounts",
+  "description": "Web server for Cheque Manager; the app files live in app/src/main/assets",
   "scripts": {
     "start": "bun server.js"
   }
