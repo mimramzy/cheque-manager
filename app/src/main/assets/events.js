@@ -320,6 +320,8 @@
       if (state.cheques.length === 0) { toast(t('toastImportNothing')); return; }
       if (!confirm(t('confirmDeleteAll'))) return;
       state.cheques.forEach(function (c) {
+        markDeleted(c.id, Date.now());
+        markPurged(c.id, Date.now());
         if (c.photo && hasBridge('deletePhoto')) {
           try { bridge().deletePhoto(c.photo); } catch (e) { /* ignore */ }
         }

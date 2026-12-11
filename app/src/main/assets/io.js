@@ -337,6 +337,8 @@
       if (!cheque) continue;
       while (existing[cheque.id]) cheque.id = uid();
       existing[cheque.id] = true;
+      clearDeleted(cheque.id);
+      clearPurged(cheque.id);
       state.cheques.push(cheque);
       added += 1;
     }
@@ -360,6 +362,8 @@
       if (!cheque) return;
       if (existing[cheque.id]) cheque.id = uid();
       existing[cheque.id] = true;
+      clearDeleted(cheque.id);
+      clearPurged(cheque.id);
       state.cheques.push(cheque);
       added += 1;
     });

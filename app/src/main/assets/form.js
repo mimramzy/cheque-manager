@@ -221,8 +221,17 @@
     });
     if (removed) {
       removed.deletedAt = Date.now();
+      removed.updatedAt = removed.deletedAt;
+      markDeleted(removed.id, removed.deletedAt);
       state.trash.unshift(removed);
-      if (state.trash.length > 30) state.trash = state.trash.slice(0, 30);
+      if (state.trash.length > 30) {
+        // Cheques dropped from the trash list stay deleted on other devices.
+        state.trash.slice(30).forEach(function (c) {
+          markDeleted(c.id, c.deletedAt || Date.now());
+          markPurged(c.id, c.deletedAt || Date.now());
+        });
+        state.trash = state.trash.slice(0, 30);
+      }
     }
     persist();
     closeForm();
@@ -238,6 +247,9 @@
     });
     if (found) {
       delete found.deletedAt;
+      found.updatedAt = Date.now();
+      clearDeleted(found.id);
+      clearPurged(found.id);
       state.cheques.push(found);
             saveAndRender();
       toast(t('toastRestored'));
@@ -254,6 +266,7 @@
     if (removed && removed.photo && hasBridge('deletePhoto')) {
       try { bridge().deletePhoto(removed.photo); } catch (e) { /* ignore */ }
     }
+    if (removed) markPurged(removed.id, Date.now());
     persist();
     renderTrash();
   }

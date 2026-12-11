@@ -67,11 +67,27 @@ devices and lets the user log in with the new password.
 
 ## Safe sync
 
-Every save sends the data version that the page loaded. The server keeps a
-version number per account and refuses a save when another device saved in
-between (HTTP 409). The page then shows a warning with two choices: load the
-server data, or keep the local changes after a confirmation. An older tab can
-no longer erase newer cheques without asking.
+Every save sends the data version that the page loaded. When another device
+saved in between, the server answers 409 with its copy of the data and a new
+version. The page then merges the two copies and saves again, up to five
+times.
+
+The merge works per cheque, by id:
+
+- The newer `updatedAt` of the two copies of a cheque wins.
+- The trash list is merged the same way, so a deleted cheque stays in
+  “Recently deleted” instead of coming back to the list.
+- `deletions` maps each removed cheque id to the time it was deleted. A copy
+  of that cheque whose last edit is older is dropped, so an older device
+  cannot bring it back.
+- `purges` maps each cheque removed for good from the trash to that time. Such
+  a cheque is dropped on every device, even if the trash is limited to 30
+  items.
+- A cheque restored from the trash gets a newer `updatedAt` and its deletion
+  marks are cleared, so it comes back on purpose.
+- Settings are kept as a whole. The side with the newer `settingsAt` wins.
+
+A notice says “Combined changes from another device” after a merge.
 
 ## Deploy
 

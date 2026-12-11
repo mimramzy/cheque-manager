@@ -78,6 +78,13 @@
     state.trash = trashItems.map(function (raw) {
       return normaliseCheque(raw, state.settings.currency);
     }).filter(function (c) { return !!c; });
+    state.deletions = (payload && payload.deletions && typeof payload.deletions === 'object')
+      ? payload.deletions
+      : (state.deletions || {});
+    state.purges = (payload && payload.purges && typeof payload.purges === 'object')
+      ? payload.purges
+      : (state.purges || {});
+    state.settingsAt = Number(payload && payload.settingsAt) || 0;
   }
 
   function load() {
@@ -109,7 +116,14 @@
   }
 
   function persist() {
-    var payload = JSON.stringify({ items: state.cheques, trash: state.trash, settings: state.settings });
+    var payload = JSON.stringify({
+      items: state.cheques,
+      trash: state.trash,
+      settings: state.settings,
+      deletions: state.deletions || {},
+      purges: state.purges || {},
+      settingsAt: state.settingsAt || 0
+    });
     if (hasBridge('setData')) {
       try {
         if (bridge().setData(payload)) return;

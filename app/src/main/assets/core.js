@@ -63,6 +63,7 @@
       errPartner: 'Please enter who the cheque is for.', errAmount: 'Enter an amount greater than zero.',
       errDates: 'The cash date is before the issue date.', totalsNow: 'Totals now in {code}',
       toastAdded: 'Cheque added', toastUpdated: 'Cheque updated', toastDeleted: 'Cheque deleted',
+      toastMerged: 'Combined changes from another device',
       toastImported: '{n} imported', toastImportNothing: 'Nothing new to import',
       toastInvalid: 'That file is not a valid backup', duplicateNumberWarn: 'Another cheque has the same number and bank. Save anyway?',
       nonNumericWarn: 'Cheque number is not numeric. Save anyway?',       toastBackupDone: 'Backup created', nothingToBackup: 'Add a cheque first',
@@ -103,7 +104,12 @@
     originalPhoto: '',
     photoRemoved: false,
     statusMenuId: null,
-    dash: null
+    dash: null,
+    // When a cheque was removed from the list, so another device cannot bring
+    // it back. Keyed by cheque id, value is a time in milliseconds.
+    deletions: {},
+    purges: {},
+    settingsAt: 0
   };
 
   var $ = function (id) { return document.getElementById(id); };
@@ -330,6 +336,26 @@
     toastTimer = setTimeout(function () { el.hidden = true; }, 2600);
   }
 
+
+  function markDeleted(id, when) {
+    var at = Number(when) || Date.now();
+    state.deletions = state.deletions || {};
+    if (at > (Number(state.deletions[id]) || 0)) state.deletions[id] = at;
+  }
+
+  function clearDeleted(id) {
+    if (state.deletions) delete state.deletions[id];
+  }
+
+  function markPurged(id, when) {
+    var at = Number(when) || Date.now();
+    state.purges = state.purges || {};
+    if (at > (Number(state.purges[id]) || 0)) state.purges[id] = at;
+  }
+
+  function clearPurged(id) {
+    if (state.purges) delete state.purges[id];
+  }
 
   function saveAndRender() { persist(); render(); }
   function currentFilters() { return (state.settings.filters) ? state.settings.filters : EMPTY_FILTERS; }
