@@ -1,6 +1,12 @@
+# Gradle
+.gradle/
+local.properties
+
 # Build artifacts
 build/
+build-aab/
 *.apk
+*.aab
 *.idsig
 *.dex
 *.class

@@ -50,12 +50,12 @@ public class ChequeWidget extends AppWidgetProvider {
         String data = prefs.getString("data", "");
         String currency = "USD";
         double total = 0;
-        String payee = "";
+        String partner = "";
         String detail = "";
         String due = "";
-        String payee2 = "";
+        String partner2 = "";
         String detail2 = "";
-        String payee3 = "";
+        String partner3 = "";
         String detail3 = "";
 
         try {
@@ -93,7 +93,8 @@ public class ChequeWidget extends AppWidgetProvider {
                     JSONObject p1 = upcoming.size() > 1 ? upcoming.get(1) : null;
                     JSONObject p2 = upcoming.size() > 2 ? upcoming.get(2) : null;
                     if (p0 != null) {
-                        payee = p0.optString("payee", "");
+                        partner = p0.optString("partner", "");
+                        if (partner.isEmpty()) partner = p0.optString("payee", "");
                         detail = money(p0.optDouble("amount", 0), p0.optString("currency", currency));
                         String d0 = p0.optString("dueDate", "");
                         try {
@@ -103,7 +104,8 @@ public class ChequeWidget extends AppWidgetProvider {
                         due = d0;
                     }
                     if (p1 != null) {
-                        payee2 = p1.optString("payee", "");
+                        partner2 = p1.optString("partner", "");
+                        if (partner2.isEmpty()) partner2 = p1.optString("payee", "");
                         detail2 = money(p1.optDouble("amount", 0), p1.optString("currency", currency));
                         try {
                             Date parsed = new SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(p1.optString("dueDate", ""));
@@ -111,7 +113,8 @@ public class ChequeWidget extends AppWidgetProvider {
                         } catch (Exception e) { /* keep */ }
                     }
                     if (p2 != null) {
-                        payee3 = p2.optString("payee", "");
+                        partner3 = p2.optString("partner", "");
+                        if (partner3.isEmpty()) partner3 = p2.optString("payee", "");
                         detail3 = money(p2.optDouble("amount", 0), p2.optString("currency", currency));
                         try {
                             Date parsed = new SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(p2.optString("dueDate", ""));
@@ -125,20 +128,20 @@ public class ChequeWidget extends AppWidgetProvider {
         }
 
         views.setTextViewText(R.id.widget_title, "Outstanding " + money(total, currency));
-        if (payee.isEmpty()) {
-            views.setTextViewText(R.id.widget_payee, "No pending cheques");
+        if (partner.isEmpty()) {
+            views.setTextViewText(R.id.widget_partner, "No pending cheques");
             views.setTextViewText(R.id.widget_detail, "");
-            views.setTextViewText(R.id.widget_payee2, "");
+            views.setTextViewText(R.id.widget_partner2, "");
             views.setTextViewText(R.id.widget_detail2, "");
-            views.setTextViewText(R.id.widget_payee3, "");
+            views.setTextViewText(R.id.widget_partner3, "");
             views.setTextViewText(R.id.widget_detail3, "");
         } else {
-            views.setTextViewText(R.id.widget_payee, payee);
+            views.setTextViewText(R.id.widget_partner, partner);
             views.setTextViewText(R.id.widget_detail, detail);
-            views.setContentDescription(R.id.widget_payee, payee + " " + due);
-            views.setTextViewText(R.id.widget_payee2, payee2);
+            views.setContentDescription(R.id.widget_partner, partner + " " + due);
+            views.setTextViewText(R.id.widget_partner2, partner2);
             views.setTextViewText(R.id.widget_detail2, detail2);
-            views.setTextViewText(R.id.widget_payee3, payee3);
+            views.setTextViewText(R.id.widget_partner3, partner3);
             views.setTextViewText(R.id.widget_detail3, detail3);
         }
 

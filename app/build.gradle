@@ -1,0 +1,42 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.cheque.manager'
+    compileSdk 35
+    buildToolsVersion '34.0.0'
+
+    defaultConfig {
+        applicationId 'com.cheque.manager'
+        minSdk 24
+        targetSdk 35
+        versionCode 11
+        versionName '2.0'
+    }
+
+    signingConfigs {
+        release {
+            storeFile file('../signing/cheque-release.jks')
+            storePassword 'chequemanager'
+            keyAlias 'cheque'
+            keyPassword 'chequemanager'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+}
+
+dependencies {
+    implementation 'com.google.android.gms:play-services-ads:23.6.0'
+}

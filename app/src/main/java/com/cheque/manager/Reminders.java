@@ -101,7 +101,8 @@ public class Reminders {
                 long dueAt = at.getTimeInMillis();
                 long beforeAt = dueAt - (long) days * 86400000L;
 
-                String payee = item.optString("payee", "");
+                String partner = item.optString("partner", "");
+                if (partner.isEmpty()) partner = item.optString("payee", "");
                 String amount = item.optString("amount", "");
                 String currency = item.optString("currency", "");
 
@@ -112,7 +113,7 @@ public class Reminders {
                     int code = Math.abs((item.optString("id", String.valueOf(i)) + "#" + n).hashCode()) % 1000000 + 1;
                     if (codes.contains(String.valueOf(code))) code = (code % 999999) + 1;
                     String title = n == 0 ? "Cheque due soon" : "Cheque due today";
-                    String text = payee + (amount.isEmpty() ? "" : " · " + amount + " " + currency);
+                    String text = partner + (amount.isEmpty() ? "" : " · " + amount + " " + currency);
                     PendingIntent pi = pending(ctx, code, title, text, item.optString("id", ""));
                     try {
                         boolean exact = true;

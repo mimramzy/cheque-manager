@@ -30,7 +30,18 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import android.widget.Toast;
+
+import com.google.android.gms.ads.AdRequest;
+import com.google.android.gms.ads.AdSize;
+import com.google.android.gms.ads.AdView;
+import com.google.android.gms.ads.FullScreenContentCallback;
+import com.google.android.gms.ads.LoadAdError;
+import com.google.android.gms.ads.MobileAds;
+import com.google.android.gms.ads.interstitial.InterstitialAd;
+import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -54,6 +65,11 @@ import java.util.Locale;
 public class MainActivity extends Activity {
 
     private WebView webView;
+    private FrameLayout adContainer;
+    private InterstitialAd interstitialAd;
+    // Test ad IDs. Replace both with the real IDs from AdMob before release.
+    private static final String ADMOB_BANNER_ID = "ca-app-pub-3940256099942544/6300978111";
+    private static final String ADMOB_INTERSTITIAL_ID = "ca-app-pub-3940256099942544/1033173712";
     private String pendingImportJson = "";
     private ValueCallback<Uri[]> filePathCallback = null;
     private File pendingCaptureFile = null;
@@ -68,10 +84,10 @@ public class MainActivity extends Activity {
     private static final int PDF_MARGIN = 36;
     private static final int PDF_CONTENT_W = PDF_PAGE_W - PDF_MARGIN * 2;
     private static final int PDF_ROW_H = 26;
-    private static final int COL_PAYEE = PDF_MARGIN + 76;
-    private static final int COL_AMOUNT = PDF_MARGIN + 244;
-    private static final int COL_STATUS = PDF_MARGIN + 332;
-    private static final int COL_BANK = PDF_MARGIN + 404;
+    private static final int COL_PARTNER = PDF_MARGIN + 100;
+    private static final int COL_AMOUNT = PDF_MARGIN + 260;
+    private static final int COL_STATUS = PDF_MARGIN + 350;
+    private static final int COL_BANK = PDF_MARGIN + 410;
 
     // Alarms, widget refresh and backups re-read the whole data set, so they run
     // on one background thread and never on the WebView thread.
@@ -215,12 +231,56 @@ public class MainActivity extends Activity {
         webView.setBackgroundColor(0xFFF5F7FA);
         webView.addJavascriptInterface(new Bridge(), "AndroidBridge");
         webView.loadUrl("file:///android_asset/index.html");
-        setContentView(webView);
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(0xFFF5F7FA);
+        root.addView(webView, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        adContainer = new FrameLayout(this);
+        root.addView(adContainer, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        setContentView(root);
+
+        MobileAds.initialize(this, status -> {});
+        loadBanner();
+        loadInterstitial();
 
         Reminders.ensureChannel(this);
         askNotificationPermission();
         askStoragePermission();
         refreshDerived(false);
+    }
+
+    private void loadBanner() {
+        AdView adView = new AdView(this);
+        adView.setAdSize(AdSize.BANNER);
+        adView.setAdUnitId(ADMOB_BANNER_ID);
+        adContainer.removeAllViews();
+        adContainer.addView(adView);
+        adView.loadAd(new AdRequest.Builder().build());
+    }
+
+    private void loadInterstitial() {
+        InterstitialAd.load(this, ADMOB_INTERSTITIAL_ID, new AdRequest.Builder().build(),
+            new InterstitialAdLoadCallback() {
+                @Override public void onAdLoaded(InterstitialAd ad) {
+                    interstitialAd = ad;
+                    ad.setFullScreenContentCallback(new FullScreenContentCallback() {
+                        @Override public void onAdDismissedFullScreenContent() {
+                            interstitialAd = null;
+                            loadInterstitial();
+                        }
+                    });
+                }
+                @Override public void onAdFailedToLoad(LoadAdError error) {
+                    interstitialAd = null;
+                }
+            });
+    }
+
+    private void maybeShowInterstitial() {
+        if (interstitialAd != null) interstitialAd.show(this);
     }
 
     /**
@@ -521,7 +581,70 @@ public class MainActivity extends Activity {
         return value == null ? "" : value;
     }
 
-    private static byte[] buildReportPdf(String title, String subtitle, String summary, JSONArray rows) throws Exception {
+    private static float drawReportDashboard(Canvas canvas, String summary, float y, Paint normal, Paint bold, Paint fill, Paint rule) {
+        JSONObject o = null;
+        try { o = new JSONObject(summary == null ? "" : summary); } catch (Exception ignored) { o = null; }
+        if (o == null) {
+            normal.setTypeface(Typeface.DEFAULT);
+            normal.setTextSize(9);
+            normal.setColor(0xFF6B7280);
+            drawClipped(canvas, summary == null ? "" : summary, PDF_MARGIN, y, PDF_CONTENT_W, normal);
+            return y + 14;
+        }
+
+        bold.setTypeface(Typeface.DEFAULT_BOLD);
+        bold.setTextSize(10.5f);
+        bold.setColor(0xFF111827);
+        canvas.drawText("Summary", PDF_MARGIN, y + 10, bold);
+        y += 16;
+
+        JSONObject amounts = o.optJSONObject("amounts");
+        if (amounts == null) amounts = new JSONObject();
+
+        java.util.List<String[]> amountCards = new java.util.ArrayList<String[]>();
+        amountCards.add(new String[] { "Total Amount", amounts.optString("total", "—") });
+        amountCards.add(new String[] { "Overdue Amount", amounts.optString("overdue", "—") });
+        amountCards.add(new String[] { "Outstanding Amount", amounts.optString("outstanding", "—") });
+
+        float gap = 8f;
+        int cols = 3;
+        float cardW = (PDF_CONTENT_W - gap * (cols - 1)) / cols;
+        float cardH = 38f;
+
+        int n = amountCards.size();
+        int rows = (n + cols - 1) / cols;
+        for (int r = 0; r < rows; r++) {
+            for (int c = 0; c < cols; c++) {
+                int idx = r * cols + c;
+                if (idx >= n) break;
+                String[] card = amountCards.get(idx);
+                float x = PDF_MARGIN + c * (cardW + gap);
+                float cy = y + r * (cardH + gap);
+                fill.setColor(0xFFF3F4F6);
+                canvas.drawRoundRect(x, cy, x + cardW, cy + cardH, 6f, 6f, fill);
+                normal.setTypeface(Typeface.DEFAULT);
+                normal.setTextSize(8f);
+                normal.setColor(0xFF6B7280);
+                canvas.drawText(card[0], x + 8, cy + 13, normal);
+                bold.setTypeface(Typeface.DEFAULT_BOLD);
+                bold.setTextSize(11f);
+                if ("Overdue Amount".equals(card[0])) bold.setColor(0xFFDC2626);
+                else if ("Outstanding Amount".equals(card[0])) bold.setColor(0xFF2563EB);
+                else bold.setColor(0xFF111827);
+                String val = card[1];
+                float maxW = cardW - 16;
+                if (bold.measureText(val) > maxW) {
+                    while (val.length() > 1 && bold.measureText(val + "…") > maxW) val = val.substring(0, val.length() - 1);
+                    val = val + "…";
+                }
+                canvas.drawText(val, x + 8, cy + 29, bold);
+            }
+        }
+        y += rows * (cardH + gap);
+        return y;
+    }
+
+    private static byte[] buildReportPdf(String businessName, String title, String subtitle, String summary, JSONArray rows) throws Exception {
         PdfDocument document = new PdfDocument();
         Paint normal = new Paint(Paint.ANTI_ALIAS_FLAG);
         normal.setTypeface(Typeface.DEFAULT);
@@ -544,6 +667,13 @@ public class MainActivity extends Activity {
             float y = PDF_MARGIN;
 
             if (pageNumber == 1) {
+                if (businessName != null && businessName.trim().length() > 0) {
+                    bold.setTypeface(Typeface.DEFAULT_BOLD);
+                    bold.setTextSize(13);
+                    bold.setColor(0xFF111827);
+                    drawClipped(canvas, businessName.trim(), PDF_MARGIN, y + 12, PDF_CONTENT_W, bold);
+                    y += 20;
+                }
                 normal.setTypeface(Typeface.DEFAULT_BOLD);
                 normal.setTextSize(8.5f);
                 normal.setColor(0xFF6B7280);
@@ -552,16 +682,14 @@ public class MainActivity extends Activity {
                 bold.setTextSize(20);
                 bold.setColor(0xFF111827);
                 canvas.drawText(title, PDF_MARGIN, y + 14, bold);
-                y += 26;
+                y += 40;
                 normal.setTypeface(Typeface.DEFAULT);
-                normal.setTextSize(10);
+                normal.setTextSize(20);
                 normal.setColor(0xFF374151);
                 drawClipped(canvas, subtitle, PDF_MARGIN, y, PDF_CONTENT_W, normal);
-                y += 15;
-                normal.setTextSize(9);
-                normal.setColor(0xFF6B7280);
-                drawClipped(canvas, summary, PDF_MARGIN, y, PDF_CONTENT_W, normal);
-                y += 20;
+                y += 30;
+                y = drawReportDashboard(canvas, summary, y, normal, bold, fill, rule);
+                y += 6;
             } else {
                 bold.setTextSize(12);
                 bold.setColor(0xFF111827);
@@ -572,8 +700,9 @@ public class MainActivity extends Activity {
             canvas.drawRect(PDF_MARGIN, y, PDF_MARGIN + PDF_CONTENT_W, y + PDF_ROW_H, fill);
             bold.setTextSize(8.5f);
             bold.setColor(0xFF4B5563);
-            canvas.drawText("DUE", PDF_MARGIN + 4, y + 16, bold);
-            canvas.drawText("PAYEE", COL_PAYEE + 4, y + 16, bold);
+            canvas.drawText("#", PDF_MARGIN + 4, y + 16, bold);
+            canvas.drawText("DUE", PDF_MARGIN + 28, y + 16, bold);
+            canvas.drawText("PARTNER", COL_PARTNER + 4, y + 16, bold);
             String amountHeader = "AMOUNT";
             canvas.drawText(amountHeader, COL_STATUS - 4 - bold.measureText(amountHeader), y + 16, bold);
             canvas.drawText("STATUS", COL_STATUS + 4, y + 16, bold);
@@ -592,7 +721,7 @@ public class MainActivity extends Activity {
                     if (y + PDF_ROW_H > PDF_PAGE_H - PDF_MARGIN - 24) break;
                     JSONArray row = rows.optJSONArray(rowIndex);
                     String due = cell(row, 0);
-                    String payee = cell(row, 1);
+                    String partner = cell(row, 1);
                     String amount = cell(row, 2);
                     String status = cell(row, 3);
                     String bank = cell(row, 4);
@@ -602,9 +731,11 @@ public class MainActivity extends Activity {
                     }
                     normal.setTypeface(Typeface.DEFAULT);
                     normal.setTextSize(9);
+                    normal.setColor(0xFF6B7280);
+                    canvas.drawText(String.valueOf(rowIndex + 1), PDF_MARGIN + 4, y + 17, normal);
                     normal.setColor(0xFF111827);
-                    drawClipped(canvas, due, PDF_MARGIN + 4, y + 17, COL_PAYEE - PDF_MARGIN - 8, normal);
-                    drawClipped(canvas, payee, COL_PAYEE + 4, y + 17, COL_AMOUNT - COL_PAYEE - 8, normal);
+                    drawClipped(canvas, due, PDF_MARGIN + 28, y + 17, COL_PARTNER - (PDF_MARGIN + 28) - 4, normal);
+                    drawClipped(canvas, partner, COL_PARTNER + 4, y + 17, COL_AMOUNT - COL_PARTNER - 8, normal);
                     String amountText = fitText(amount, COL_STATUS - COL_AMOUNT - 8, normal);
                     canvas.drawText(amountText, COL_STATUS - 4 - normal.measureText(amountText), y + 17, normal);
                     if ("Overdue".equals(status)) normal.setColor(0xFFB91C1C);
@@ -711,9 +842,30 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void sharePdfReport(String fileName, final String title, final String subtitle, final String summary, final String rowsJson) {
+        public String savePdfReport(String fileName, final String businessName, final String title, final String subtitle, final String summary, final String rowsJson) {
             try {
-                byte[] pdf = buildReportPdf(title, subtitle, summary, new JSONArray(rowsJson));
+                byte[] pdf = buildReportPdf(businessName, title, subtitle, summary, new JSONArray(rowsJson));
+                String safeName = fileName == null ? "" : fileName.replaceAll("[^A-Za-z0-9 ._-]", "_");
+                if (safeName.length() == 0) safeName = "Cheques.pdf";
+                if (!safeName.endsWith(".pdf")) safeName = safeName + ".pdf";
+                String result = writeDownloads(safeName, "application/pdf", pdf);
+                if (result.startsWith("OK")) {
+                    toast("Saved to Downloads: " + safeName);
+                    maybeShowInterstitial();
+                } else {
+                    toast(result);
+                }
+                return result;
+            } catch (Exception e) {
+                toast("Could not create the PDF");
+                return "ERROR: " + e.getMessage();
+            }
+        }
+
+        @JavascriptInterface
+        public void sharePdfReport(String fileName, final String businessName, final String title, final String subtitle, final String summary, final String rowsJson) {
+            try {
+                byte[] pdf = buildReportPdf(businessName, title, subtitle, summary, new JSONArray(rowsJson));
                 File dir = new File(getCacheDir(), "reports");
                 if (!dir.exists()) dir.mkdirs();
                 String safeName = fileName == null ? "" : fileName.replaceAll("[^A-Za-z0-9 ._-]", "_");
@@ -737,6 +889,7 @@ public class MainActivity extends Activity {
                         share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                         try {
                             startActivity(Intent.createChooser(share, "Share report"));
+                            maybeShowInterstitial();
                         } catch (Exception e) {
                             toast("No app can share PDFs");
                         }

@@ -1,0 +1,46 @@
+=== GOOGLE PLAY STORE LISTING ===
+
+App name: Cheque Manager
+Package: com.cheque.manager
+Category: Finance
+Content rating: Everyone (no violence/gambling; finance app)
+
+Short description (max 80 chars):
+Track cheques, partners, amounts and due dates. Offline & secure.
+
+Full description:
+Cheque Manager helps you track every cheque you issue or receive - amount, partner (payee), bank, cheque number, issue and due dates, status and photo. Stay on top of payments with automatic reminders for upcoming and overdue cheques, and export clean PDF/CSV reports.
+
+Features:
+- Add, edit and search cheques in seconds
+- Partner (payee) autocomplete from your history
+- Status tracking: Pending, Cleared, Bounced, Cancelled, Overdue
+- Automatic reminders with configurable days-before
+- Attach a photo of each cheque
+- Filter by status, date range and partner
+- Export PDF reports with summary dashboard and CSV
+- Automatic daily backups with restore
+- App Lock with biometric unlock
+- Home-screen widget for quick overview
+- Works fully offline - your data stays on your device
+- Multiple currencies supported
+
+No account required. No data leaves your device unless you choose to export or back up.
+
+=== ASSETS REQUIRED ===
+- App icon: 512x512 PNG (store-listing/app-icon-1024.png - resize to 512)
+- Feature graphic: 1024x500 PNG (store-listing/feature-graphic.png - crop/resize)
+- Phone screenshots: at least 2, recommended 4-8 (1080x1920 or 1080x2340)
+- (Optional) 7-inch and 10-inch tablet screenshots
+
+=== KEYWORDS (for ASO) ===
+cheque manager, check tracker, payment tracker, cheque book, due date reminder, partner payments
+
+=== PRIVACY POLICY URL ===
+Host store-listing/privacy-policy.html (e.g. GitHub Pages) and paste the public URL in Play Console.
+
+=== DATA SAFETY (Play Console form answers) ===
+- Data collected: None collected by the app itself; if AdMob enabled, AdMob collects advertising ID, IP, usage for ads.
+- Data shared: None by app; AdMob as above.
+- Data handling: Encrypted in transit (AdMob HTTPS), data can be deleted by uninstalling.
+- Account creation: Not required.

@@ -19,7 +19,7 @@
         android:text="Outstanding" />
 
     <TextView
-        android:id="@+id/widget_payee"
+        android:id="@+id/widget_partner"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="3dp"
@@ -42,7 +42,7 @@
         android:text="" />
 
     <TextView
-        android:id="@+id/widget_payee2"
+        android:id="@+id/widget_partner2"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="6dp"
@@ -65,7 +65,7 @@
         android:text="" />
 
     <TextView
-        android:id="@+id/widget_payee3"
+        android:id="@+id/widget_partner3"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="6dp"

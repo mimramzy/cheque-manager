@@ -8,7 +8,7 @@ TC="${CHEQUE_TOOLCHAIN:-/tmp/cheque-tc}"
 JDK_DIR="$(ls -d "$TC"/jdk-* 2>/dev/null | head -1)"
 SDK="$TC/sdk"
 BUILD_TOOLS="$SDK/build-tools/34.0.0"
-ANDROID_JAR="$SDK/platforms/android-34/android.jar"
+ANDROID_JAR="$SDK/platforms/android-35/android.jar"
 OUT="$ROOT/build"
 SRC="$ROOT/app/src/main"
 
@@ -42,9 +42,9 @@ echo "==> linking resources + manifest + assets"
   -A "$SRC/assets" \
   --java "$OUT/gen" \
   --min-sdk-version 24 \
-  --target-sdk-version 34 \
-  --version-code 10 \
-  --version-name 1.9 \
+  --target-sdk-version 35 \
+  --version-code 11 \
+  --version-name 2.0 \
   --auto-add-overlay
 
 echo "==> compiling java"
