@@ -1,0 +1,17 @@
+services:
+  web:
+    build: .
+    image: cheque-manager
+    container_name: cheque-manager
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    # Copy web/.env.example to web/.env before the first run.
+    env_file:
+      - web/.env
+    volumes:
+      # The SQLite database lives here. The named volume keeps it.
+      - cheque-data:/app/web/data
+
+volumes:
+  cheque-data:

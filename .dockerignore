@@ -1,0 +1,16 @@
+.git
+.github
+.gradle
+.freebuff
+build
+build-aab
+app/build
+signing
+local.properties
+*.apk
+*.aab
+*.idsig
+*.log
+web/data
+web/.env
+.env

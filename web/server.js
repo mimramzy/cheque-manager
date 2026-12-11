@@ -248,6 +248,11 @@ const server = Bun.serve({
     const url = new URL(req.url);
     const pathname = url.pathname;
 
+    // Used by the Docker health check. No login and no data needed.
+    if (pathname === '/health') {
+      return json({ ok: true, uptime: Math.round(process.uptime()) });
+    }
+
     if (pathname.startsWith('/api/')) {
       try {
         return await api(req, pathname);

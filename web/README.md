@@ -13,7 +13,8 @@ cd web
 bun server.js
 ```
 
-The app starts on <http://127.0.0.1:3000>. Set `PORT` or `HOST` to change that.
+The app starts on <http://127.0.0.1:3000>. Set `PORT` or `HOST` to change that
+for a local run. The Docker image always listens on `0.0.0.0`.
 
 The server reads the app's HTML, CSS and JavaScript from
 `../app/src/main/assets`. These are the same files the Android app packages,
@@ -92,10 +93,9 @@ A notice says “Combined changes from another device” after a merge.
 ## Deploy
 
 The server is one Bun process with a SQLite file. Deploy from the root of this
-repository with `web` as the working folder, so it can read
-`app/src/main/assets`. Put it on any host that runs Bun (a small VPS, Fly.io,
-Railway, Render) behind HTTPS, and keep `web/data` on a persistent volume. Log
-in attempts are limited per IP.
+repository, so it can read `app/src/main/assets`. There is a `Dockerfile` in
+the root. See [DEPLOY.md](../DEPLOY.md) for the image, the env vars, HTTPS and
+the persistent disk for `web/data`.
 
 ## Notes
 
