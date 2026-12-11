@@ -73,7 +73,9 @@ async function sendEmail(to, subject, text, html, label, link) {
 
   if (!apiKey) {
     console.log('[mail] RESEND_API_KEY is not set. ' + label + ' for ' + to + ': ' + link);
-    return { sent: false, reason: 'no-key' };
+    // The link goes back to the caller too, so the page can show it while
+    // email is not set up. With a key this field is never filled in.
+    return { sent: false, reason: 'no-key', link: link };
   }
 
   let res;

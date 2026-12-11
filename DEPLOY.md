@@ -117,8 +117,9 @@ Open `https://your-domain/health`. The `mail` part says if the server has a
 key and which sender it uses.
 
 - `configured: false` means `RESEND_API_KEY` is missing. The confirm link is
-  then only printed in the deploy log, so no email goes out. Add the key and
-  redeploy.
+  then printed in the deploy log, and the sign-up page shows it to the person
+  who just signed up. That is only for testing: it never appears when a key is
+  set. Add the key and redeploy before you open the site to other people.
 - `fromIsTest: true` means the sender is `onboarding@resend.dev`. Resend only
   delivers that sender to the address of your own Resend account. Add and
   verify a domain in Resend, then set `EMAIL_FROM` to an address on it, for

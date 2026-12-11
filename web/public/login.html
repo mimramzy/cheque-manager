@@ -77,6 +77,10 @@
     <p class="notice" id="notice" hidden>Password changed. Log in with your new password.</p>
     <div class="notice" id="verifyBox" hidden>
       <p id="verifyText" style="margin: 0 0 6px;"></p>
+      <p id="verifyLink" hidden style="margin: 0 0 6px;">
+        Email is not set up yet, so no message was sent.
+        <a id="verifyLinkA" href="#">Open your confirm link</a>
+      </p>
       <button class="link" id="resendBtn" type="button">Send the link again</button>
     </div>
     <p class="error" id="error" hidden></p>
@@ -122,6 +126,7 @@
       : 'Log in to see your cheques and reports.';
     $('authForm').hidden = false;
     $('verifyBox').hidden = true;
+    $('verifyLink').hidden = true;
     $('submitBtn').textContent = isSignup ? 'Create account' : 'Log in';
     $('password').setAttribute('autocomplete', isSignup ? 'new-password' : 'current-password');
     $('error').hidden = true;
@@ -138,11 +143,18 @@
 
   var verifyEmail = '';
 
-  function showVerify(email, message) {
+  function showVerify(email, message, devLink) {
     verifyEmail = email;
     $('error').hidden = true;
     $('authForm').hidden = true;
     $('verifyText').textContent = message;
+    // Only the server can fill this in, and only while no mail key is set.
+    if (devLink) {
+      $('verifyLinkA').href = devLink;
+      $('verifyLink').hidden = false;
+    } else {
+      $('verifyLink').hidden = true;
+    }
     $('verifyBox').hidden = false;
     $('resendBtn').disabled = false;
     $('resendBtn').textContent = 'Send the link again';
@@ -160,6 +172,14 @@
     }).then(function (res) {
       return res.json();
     }).then(function (body) {
+      if (body && body.devLink) {
+        $('verifyLinkA').href = body.devLink;
+        $('verifyLink').hidden = false;
+        $('verifyText').textContent = 'Email is not set up yet, so no message was sent.';
+        btn.disabled = false;
+        btn.textContent = 'Get a new link';
+        return;
+      }
       if (body && body.emailSent === false) {
         btn.disabled = false;
         btn.textContent = 'Send the link again';
@@ -214,6 +234,14 @@
         return;
       }
       if (result.body && result.body.needVerify) {
+        if (result.body.devLink) {
+          showVerify(
+            email,
+            'We made your account. Email is not set up yet, so no message was sent.',
+            result.body.devLink
+          );
+          return;
+        }
         if (result.body.emailSent === false) {
           showVerify(
             email,

@@ -132,7 +132,17 @@ export async function handleSignup(req) {
     // the user must be able to log in with the password typed just now.
     updatePendingUser(existing.id, name, hash);
     const again = await sendVerification(req, existing);
-    return json({ ok: true, needVerify: true, email: email, emailSent: again.sent, mailReason: again.reason || null }, 200);
+    return json(
+      {
+        ok: true,
+        needVerify: true,
+        email: email,
+        emailSent: again.sent,
+        mailReason: again.reason || null,
+        devLink: again.link || null
+      },
+      200
+    );
   }
 
   let user;
@@ -143,7 +153,17 @@ export async function handleSignup(req) {
   }
   const mail = await sendVerification(req, user);
   // No session yet: the address must be confirmed first.
-  return json({ ok: true, needVerify: true, email: email, emailSent: mail.sent, mailReason: mail.reason || null }, 201);
+  return json(
+    {
+      ok: true,
+      needVerify: true,
+      email: email,
+      emailSent: mail.sent,
+      mailReason: mail.reason || null,
+      devLink: mail.link || null
+    },
+    201
+  );
 }
 
 const TOKEN_DAYS = 90;
@@ -249,7 +269,12 @@ export async function handleResendVerify(req) {
   const user = findUserByEmail(email);
   if (!user || isVerified(user)) return json({ ok: true, emailSent: false });
   const mail = await sendVerification(req, user);
-  return json({ ok: true, emailSent: mail.sent, mailReason: mail.reason || null });
+  return json({
+    ok: true,
+    emailSent: mail.sent,
+    mailReason: mail.reason || null,
+    devLink: mail.link || null
+  });
 }
 
 export async function handleLogin(req) {
