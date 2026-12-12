@@ -338,6 +338,15 @@ body { min-height: 100vh; }
   justify-content: flex-end;
   animation: fade 0.16s ease;
 }
+
+/* Settings sheet starts 25% down from the top of the screen. */
+#settingsOverlay {
+  justify-content: flex-start;
+  padding-top: 25vh;
+}
+#settingsOverlay .sheet {
+  max-height: 75vh;
+}
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 
 .sheet {
