@@ -248,7 +248,13 @@
       persist();
     });
 
-    $('pinSave').addEventListener('click', savePin);
+    function tryAutoSavePin() {
+      var p1 = ($('sPin').value || '').trim();
+      var p2 = ($('sPin2').value || '').trim();
+      if (p1.length >= 4 && (p1 === p2 || (p2 === '' && lockEnabled()))) savePin();
+    }
+    $('sPin').addEventListener('input', tryAutoSavePin);
+    $('sPin2').addEventListener('input', tryAutoSavePin);
 
     $('backupNow').addEventListener('click', function () {
       renderBackups();
