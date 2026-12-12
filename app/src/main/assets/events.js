@@ -248,13 +248,24 @@
       persist();
     });
 
-    function tryAutoSavePin() {
-      var p1 = ($('sPin').value || '').trim();
-      var p2 = ($('sPin2').value || '').trim();
-      if (p1.length >= 4 && (p1 === p2 || (p2 === '' && lockEnabled()))) savePin();
+    function pinValues() {
+      return { pin: ($('sPin').value || '').trim(), pin2: ($('sPin2').value || '').trim() };
     }
-    $('sPin').addEventListener('input', tryAutoSavePin);
-    $('sPin2').addEventListener('input', tryAutoSavePin);
+    // Auto-save a new PIN as soon as both fields match.
+    function maybeSaveOnMatch() {
+      var v = pinValues();
+      if (v.pin.length >= 4 && v.pin === v.pin2) savePin();
+    }
+    $('sPin').addEventListener('input', maybeSaveOnMatch);
+    $('sPin2').addEventListener('input', maybeSaveOnMatch);
+    // Turning the lock off needs a clear confirm step, so only try on blur.
+    function maybeTurnOffOnBlur() {
+      if (!lockEnabled()) return;
+      var v = pinValues();
+      if (v.pin.length >= 4 && v.pin2 === '') savePin();
+    }
+    $('sPin').addEventListener('blur', maybeTurnOffOnBlur);
+    $('sPin2').addEventListener('blur', maybeTurnOffOnBlur);
 
     $('backupNow').addEventListener('click', function () {
       renderBackups();

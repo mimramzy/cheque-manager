@@ -89,14 +89,17 @@
     $('infoOverlay').scrollTop = 0;
   }
 
+  var pinSaveBusy = false;
   function savePin() {
+    if (pinSaveBusy) return;
+    pinSaveBusy = true;
     var pin = $('sPin').value.trim();
     var pin2 = $('sPin2').value.trim();
     var wantOn = !lockEnabled();
 
     if (wantOn) {
-      if (pin.length < 4) { toast(t('pinShort')); return; }
-      if (pin !== pin2) { toast(t('pinMismatch')); return; }
+      if (pin.length < 4) { toast(t('pinShort')); pinSaveBusy = false; return; }
+      if (pin !== pin2) { toast(t('pinMismatch')); pinSaveBusy = false; return; }
       var salt = String(Date.now()) + Math.random().toString(36).slice(2, 8);
       state.settings.lockSalt = salt;
       state.settings.lockHash = hashedPin(pin);
@@ -106,14 +109,17 @@
     } else {
       if (!state.settings.lockHash || hashedPin(pin) !== state.settings.lockHash) {
         toast(t('wrongPin'));
+        pinSaveBusy = false;
         return;
       }
+      if (!window.confirm('Turn off app lock?')) { pinSaveBusy = false; return; }
       state.settings.lock = false;
       state.settings.lockHash = '';
       state.settings.lockSalt = '';
       persist();
       toast(t('toastPinOff'));
     }
+    pinSaveBusy = false;
     renderSettings();
   }
 
