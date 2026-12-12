@@ -12,8 +12,7 @@ db.exec(`
     email TEXT NOT NULL UNIQUE,
     name TEXT NOT NULL DEFAULT '',
     pass_hash TEXT NOT NULL,
-    created_at INTEGER NOT NULL,
-    verified_at INTEGER NOT NULL DEFAULT 0
+    created_at INTEGER NOT NULL
   );
   CREATE TABLE IF NOT EXISTS sessions (
     token TEXT PRIMARY KEY,
@@ -34,13 +33,6 @@ db.exec(`
     expires_at INTEGER NOT NULL,
     used_at INTEGER NOT NULL DEFAULT 0
   );
-  CREATE TABLE IF NOT EXISTS email_verifications (
-    token_hash TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL,
-    created_at INTEGER NOT NULL,
-    expires_at INTEGER NOT NULL,
-    used_at INTEGER NOT NULL DEFAULT 0
-  );
   CREATE TABLE IF NOT EXISTS api_tokens (
     token_hash TEXT PRIMARY KEY,
     user_id TEXT NOT NULL,
@@ -54,14 +46,6 @@ db.exec(`
 const storeColumns = db.query('PRAGMA table_info(stores)').all().map((c) => c.name);
 if (storeColumns.indexOf('version') === -1) {
   db.exec('ALTER TABLE stores ADD COLUMN version INTEGER NOT NULL DEFAULT 0');
-}
-
-// Accounts created before email confirmation existed are already in use, so
-// they count as confirmed.
-const userColumns = db.query('PRAGMA table_info(users)').all().map((c) => c.name);
-if (userColumns.indexOf('verified_at') === -1) {
-  db.exec('ALTER TABLE users ADD COLUMN verified_at INTEGER NOT NULL DEFAULT 0');
-  db.exec('UPDATE users SET verified_at = created_at');
 }
 
 const userByEmail = db.query('SELECT * FROM users WHERE email = ?1');
@@ -102,13 +86,6 @@ export function findUserByEmail(email) {
 
 export function findUserById(id) {
   return userById.get(id) || null;
-}
-
-const updatePendingProfile = db.query('UPDATE users SET name = ?2, pass_hash = ?3 WHERE id = ?1');
-
-// A second sign-up with the same unconfirmed address replaces the first try.
-export function updatePendingUser(userId, name, passHash) {
-  updatePendingProfile.run(userId, name, passHash);
 }
 
 export function createSession(userId) {
@@ -194,9 +171,6 @@ export function revokeAllApiTokens(userId) {
 
 const dropStoreRow = db.query('DELETE FROM stores WHERE user_id = ?1');
 const dropUserRow = db.query('DELETE FROM users WHERE id = ?1');
-const dropUserVerifications = db.query('DELETE FROM email_verifications WHERE user_id = ?1');
-const markUserVerified = db.query('UPDATE users SET verified_at = ?2 WHERE id = ?1');
-const pendingUsers = db.query('SELECT id FROM users WHERE verified_at = 0 AND created_at < ?1');
 
 // Remove the account and all rows that belong to it, in one transaction.
 export function deleteAccount(userId) {
@@ -204,44 +178,9 @@ export function deleteAccount(userId) {
     dropStoreRow.run(userId);
     dropUserSessions.run(userId);
     clearResets.run(userId);
-    dropUserVerifications.run(userId);
     dropUserApiTokens.run(userId);
     dropUserRow.run(userId);
   })();
-}
-
-const insertVerification = db.query(
-  'INSERT INTO email_verifications (token_hash, user_id, created_at, expires_at) VALUES (?1, ?2, ?3, ?4)'
-);
-const verificationRow = db.query('SELECT * FROM email_verifications WHERE token_hash = ?1');
-const useVerification = db.query('UPDATE email_verifications SET used_at = ?2 WHERE token_hash = ?1');
-
-export function isVerified(user) {
-  return !!user && !!user.verified_at;
-}
-
-export function saveEmailVerification(tokenHash, userId, expiresAt) {
-  const now = Date.now();
-  dropUserVerifications.run(userId);
-  insertVerification.run(tokenHash, userId, now, expiresAt);
-}
-
-export function findEmailVerification(tokenHash) {
-  return verificationRow.get(tokenHash) || null;
-}
-
-export function confirmEmail(userId, tokenHash) {
-  db.transaction(() => {
-    markUserVerified.run(userId, Date.now());
-    useVerification.run(tokenHash, Date.now());
-  })();
-}
-
-// Unconfirmed sign-ups are removed so a mistyped address cannot hold an email.
-export function dropOldPendingUsers(olderThan) {
-  const rows = pendingUsers.all(olderThan);
-  rows.forEach((row) => deleteAccount(row.id));
-  return rows.length;
 }
 
 function parseStored(raw) {

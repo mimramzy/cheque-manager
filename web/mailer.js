@@ -12,10 +12,6 @@ export function mailConfig() {
   return { apiKey: apiKey, from: from };
 }
 
-export function mailConfigured() {
-  return mailConfig().apiKey.length > 0;
-}
-
 export function resetLinkText(link) {
   return (
     'Someone asked to reset the password for this Cheque Manager account.\n\n' +
@@ -37,31 +33,6 @@ function resetLinkHtml(link) {
     'padding:12px 18px;border-radius:10px;font-weight:600">Set a new password</a></p>' +
     '<p style="margin:0 0 8px;color:#5C6B7D;font-size:13px">The link works for 1 hour and can be used once.</p>' +
     '<p style="margin:0;color:#5C6B7D;font-size:13px">If you did not ask for this, you can ignore this email.</p>' +
-    '</div>'
-  );
-}
-
-export function verifyLinkText(link) {
-  return (
-    'Confirm the email address for your new Cheque Manager account.\n\n' +
-    'Open this link to finish signing up:\n' +
-    link +
-    '\n\nThe link works for 24 hours and can be used once.\n' +
-    'If you did not sign up, you can ignore this email.'
-  );
-}
-
-function verifyLinkHtml(link) {
-  const safe = String(link).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-  return (
-    '<div style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#101826;line-height:1.55;max-width:520px">' +
-    '<h2 style="font-size:18px;margin:0 0 8px">Confirm your email address</h2>' +
-    '<p style="margin:0 0 16px;color:#5C6B7D">Finish creating your Cheque Manager account with the button below.</p>' +
-    '<p style="margin:0 0 20px"><a href="' + safe + '" ' +
-    'style="display:inline-block;background:#0A7C58;color:#FFFFFF;text-decoration:none;' +
-    'padding:12px 18px;border-radius:10px;font-weight:600">Confirm my email</a></p>' +
-    '<p style="margin:0 0 8px;color:#5C6B7D;font-size:13px">The link works for 24 hours and can be used once.</p>' +
-    '<p style="margin:0;color:#5C6B7D;font-size:13px">If you did not sign up, you can ignore this email.</p>' +
     '</div>'
   );
 }
@@ -110,17 +81,6 @@ async function sendEmail(to, subject, text, html, label, link) {
 
   console.log('[mail] Sent ' + label + ' to ' + to + ' from ' + from);
   return { sent: true };
-}
-
-export async function sendVerifyEmail(to, link) {
-  return sendEmail(
-    to,
-    'Confirm your Cheque Manager email',
-    verifyLinkText(link),
-    verifyLinkHtml(link),
-    'confirm link',
-    link
-  );
 }
 
 export async function sendPasswordResetEmail(to, link) {

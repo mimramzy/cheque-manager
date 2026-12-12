@@ -10,14 +10,12 @@ import {
   handleExport,
   handleExportCsv,
   handleDeleteAccount,
-  handleVerify,
-  handleResendVerify,
   handleTokenLogin,
   handleTokenRevoke,
   handleRevokeAllTokens,
   readJson
 } from './auth.js';
-import { getStore, saveStore, dropOldPendingUsers } from './db.js';
+import { getStore, saveStore } from './db.js';
 import { mailConfig } from './mailer.js';
 
 // Web-only pages live in web/public. The app itself is the same client that the
@@ -198,16 +196,6 @@ async function api(req, pathname) {
     return handleTokenRevoke(req);
   }
 
-  if (pathname === '/api/auth/verify' && req.method === 'POST') {
-    return handleVerify(req);
-  }
-
-  if (pathname === '/api/auth/resend-verify' && req.method === 'POST') {
-    if (resetTooOften(ip)) return json({ ok: true });
-    noteResetAsked(ip);
-    return handleResendVerify(req);
-  }
-
   if (pathname === '/api/auth/logout' && req.method === 'POST') {
     return handleLogout(req);
   }
@@ -362,15 +350,5 @@ const server = Bun.serve({
     return new Response('Not found', { status: 404, headers: SECURITY_HEADERS });
   }
 });
-
-// Unconfirmed sign-ups only hold an email for a week. Clean at start, on each
-// sign-up, and every 6 hours so a long run does not keep them.
-function cleanPendingUsers() {
-  const removed = dropOldPendingUsers(Date.now() - 7 * 86400000);
-  if (removed > 0) console.log('[cleanup] removed ' + removed + ' unconfirmed account(s)');
-}
-
-cleanPendingUsers();
-setInterval(cleanPendingUsers, 6 * 3600 * 1000);
 
 console.log('Cheque Manager web app on http://' + HOST + ':' + server.port);

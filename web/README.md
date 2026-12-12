@@ -27,7 +27,8 @@ is not in git.
 
 ## Accounts
 
-- Sign up with name, email and password (8 characters or more).
+- Sign up with name, email and password (8 characters or more). No email
+  step: the account works and you are signed in at once.
 - Passwords are hashed with Argon2id (`Bun.password`), never stored as text.
 - Sessions last 30 days and use an HttpOnly, SameSite=Lax cookie.
 - Each account has its own cheque list. One account cannot read another.

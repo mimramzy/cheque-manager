@@ -46,8 +46,6 @@
   .forgot { margin: -4px 0 14px; text-align: right; font-size: 12.5px; }
   .forgot a { color: var(--accent); font-weight: 600; text-decoration: none; }
   form[hidden] { display: none; }
-  .notice .link { background: none; border: 0; padding: 0; font: inherit; font-weight: 700; color: var(--accent); text-decoration: underline; }
-  .notice .link:disabled { opacity: .5; }
   .points { list-style: none; padding: 0; margin: 18px 0 0; font-size: 12.5px; color: var(--muted); line-height: 1.6; }
   .points li { display: flex; gap: 8px; }
   .points li::before { content: "✓"; color: var(--accent); font-weight: 700; }
@@ -67,7 +65,7 @@
 
   <div class="card">
     <h1 id="title">Create your account</h1>
-    <p class="sub" id="subtitle">Track issued and received cheques. We will email you a link to confirm your address.</p>
+    <p class="sub" id="subtitle">Track issued and received cheques. Your account works on any computer.</p>
 
     <div class="tabs">
       <button class="tab active" id="tabSignup" type="button">Sign up</button>
@@ -75,14 +73,6 @@
     </div>
 
     <p class="notice" id="notice" hidden>Password changed. Log in with your new password.</p>
-    <div class="notice" id="verifyBox" hidden>
-      <p id="verifyText" style="margin: 0 0 6px;"></p>
-      <p id="verifyLink" hidden style="margin: 0 0 6px;">
-        Email is not set up yet, so no message was sent.
-        <a id="verifyLinkA" href="#">Open your confirm link</a>
-      </p>
-      <button class="link" id="resendBtn" type="button">Send the link again</button>
-    </div>
     <p class="error" id="error" hidden></p>
 
     <form id="authForm" novalidate>
@@ -122,11 +112,9 @@
     $('nameField').hidden = !isSignup;
     $('title').textContent = isSignup ? 'Create your account' : 'Welcome back';
     $('subtitle').textContent = isSignup
-      ? 'Track issued and received cheques. We will email you a link to confirm your address.'
+      ? 'Track issued and received cheques. Your account works on any computer.'
       : 'Log in to see your cheques and reports.';
     $('authForm').hidden = false;
-    $('verifyBox').hidden = true;
-    $('verifyLink').hidden = true;
     $('submitBtn').textContent = isSignup ? 'Create account' : 'Log in';
     $('password').setAttribute('autocomplete', isSignup ? 'new-password' : 'current-password');
     $('error').hidden = true;
@@ -140,61 +128,6 @@
     el.textContent = message;
     el.hidden = false;
   }
-
-  var verifyEmail = '';
-
-  function showVerify(email, message, devLink) {
-    verifyEmail = email;
-    $('error').hidden = true;
-    $('authForm').hidden = true;
-    $('verifyText').textContent = message;
-    // Only the server can fill this in, and only while no mail key is set.
-    if (devLink) {
-      $('verifyLinkA').href = devLink;
-      $('verifyLink').hidden = false;
-    } else {
-      $('verifyLink').hidden = true;
-    }
-    $('verifyBox').hidden = false;
-    $('resendBtn').disabled = false;
-    $('resendBtn').textContent = 'Send the link again';
-  }
-
-  $('resendBtn').addEventListener('click', function () {
-    if (!verifyEmail) return;
-    var btn = $('resendBtn');
-    btn.disabled = true;
-    btn.textContent = 'Sending…';
-    fetch('/api/auth/resend-verify', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email: verifyEmail })
-    }).then(function (res) {
-      return res.json();
-    }).then(function (body) {
-      if (body && body.devLink) {
-        $('verifyLinkA').href = body.devLink;
-        $('verifyLink').hidden = false;
-        $('verifyText').textContent = 'Email is not set up yet, so no message was sent.';
-        btn.disabled = false;
-        btn.textContent = 'Get a new link';
-        return;
-      }
-      if (body && body.emailSent === false) {
-        btn.disabled = false;
-        btn.textContent = 'Send the link again';
-        $('verifyText').textContent =
-          'We could not send the email. Wait a minute, then tap the button again.';
-        return;
-      }
-      $('verifyText').textContent = 'A new link is on its way. Check the spam folder too.';
-      btn.hidden = true;
-    }).catch(function () {
-      btn.disabled = false;
-      btn.textContent = 'Send the link again';
-      $('verifyText').textContent = 'No connection. Try again.';
-    });
-  });
 
   $('authForm').addEventListener('submit', function (event) {
     event.preventDefault();
@@ -219,40 +152,9 @@
       return res.json().then(function (body) { return { ok: res.ok, body: body }; });
     }).then(function (result) {
       if (!result.ok) {
-        if (result.body && result.body.needVerify) {
-          $('submitBtn').disabled = false;
-          $('submitBtn').textContent = mode === 'signup' ? 'Create account' : 'Log in';
-          showVerify(
-            email,
-            'Confirm your email first. Open the link we sent to ' + email + '. Check the spam folder too.'
-          );
-          return;
-        }
         showError((result.body && result.body.error) || 'Could not continue. Try again.');
         $('submitBtn').disabled = false;
         $('submitBtn').textContent = mode === 'signup' ? 'Create account' : 'Log in';
-        return;
-      }
-      if (result.body && result.body.needVerify) {
-        if (result.body.devLink) {
-          showVerify(
-            email,
-            'We made your account. Email is not set up yet, so no message was sent.',
-            result.body.devLink
-          );
-          return;
-        }
-        if (result.body.emailSent === false) {
-          showVerify(
-            email,
-            'We made your account, but the email did not go out. Tap "Send the link again" in a moment.'
-          );
-          return;
-        }
-        showVerify(
-          email,
-          'We sent a confirm link to ' + email + '. Open it to finish signing up. Check the spam folder too.'
-        );
         return;
       }
       window.location.replace('/');

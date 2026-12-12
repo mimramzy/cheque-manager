@@ -111,25 +111,23 @@ the server as `bun`. A volume mounted by Railway is owned by root, so this step
 is needed before SQLite can write the database. You do not need
 `RAILWAY_RUN_UID`.
 
-## Email does not arrive
+## Email is only for password reset
 
-Open `https://your-domain/health`. The `mail` part says if the server has a
-key and which sender it uses.
+Sign-up needs no email: a new account works at once. The mail settings only
+send the reset link for a forgotten password. Without them the site still
+works, and the reset link is printed in the deploy log.
 
-- `configured: false` means `RESEND_API_KEY` is missing. The confirm link is
-  then printed in the deploy log, and the sign-up page shows it to the person
-  who just signed up. That is only for testing: it never appears when a key is
-  set. Add the key and redeploy before you open the site to other people.
+Open `https://your-domain/health`. The `mail` part says if the server has a key
+and which sender it uses.
+
+- `configured: false` means `RESEND_API_KEY` is missing. Add the key and
+  redeploy if you want reset emails.
 - `fromIsTest: true` means the sender is `onboarding@resend.dev`. Resend only
   delivers that sender to the address of your own Resend account. Add and
   verify a domain in Resend, then set `EMAIL_FROM` to an address on it, for
   example `Cheque Manager <no-reply@yourdomain.com>`.
 - The deploy log shows the reason when Resend refuses a message, for example
-  `[mail] Resend refused confirm link ... 403`.
-
-A sign-up succeeds even when the email fails: the account is made and the page
-says the email did not go out. After you fix the settings, the user can use
-**Send the link again** on the sign-up page.
+  `[mail] Resend refused reset link ... 403`.
 
 ## Users can sign in
 
