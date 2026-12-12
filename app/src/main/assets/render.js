@@ -81,10 +81,8 @@
         outstanding += amount;
         pendingCount += 1;
         if (isOverdue(c)) overdue += 1;
-        else {
-          var d = daysUntil(c.dueDate);
-          if (d !== null && d >= 0 && d <= 7) dueSoon += 1;
-        }
+        var d = daysUntil(c.dueDate);
+        if (d !== null && d <= 7) dueSoon += 1;
       } else if (code === cur && c.status === 'cleared') {
         cleared += 1;
       }

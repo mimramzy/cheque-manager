@@ -379,7 +379,7 @@
     if (state.dash === 'overdue') return isOverdue(c);
     var days = daysUntil(c.dueDate);
     if (days === null) return false;
-    if (state.dash === 'due7') return days >= 0 && days <= 7;
+    if (state.dash === 'due7') return days !== null && days <= 7;
     return days <= (state.dash === 'next30' ? 30 : state.dash === 'next60' ? 60 : 90);
   }
 
