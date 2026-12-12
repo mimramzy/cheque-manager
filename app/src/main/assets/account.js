@@ -55,6 +55,13 @@
   }
 
   var account = readAccount();
+  // When an account exists but no business name is set yet, use the account name.
+  if (account && account.name && !(state.settings && String(state.settings.businessName || '').trim())) {
+    state.settings = state.settings || {};
+    state.settings.businessName = account.name;
+    state.settingsAt = Math.max(Number(state.settingsAt) || 0, Number(account.savedAt) || 0);
+    if (typeof persist === 'function') persist();
+  }
   var group, stateText, syncText, connectBtn, signOutHint, sheetBuilt = false;
   var loginMode = 'login';
   var loginRequired = false;
@@ -115,6 +122,9 @@
     clearAccount();
     renderAccount();
     if (typeof toast === 'function') toast('Signed out. Cheques stay on this phone.');
+    setTimeout(function () {
+      window.location.href = 'https://cheque.up.railway.app/login.html';
+    }, 600);
   }
 
   function buildLoginSheet() {
@@ -333,6 +343,8 @@
 
   // On first load with no account, open the web login page.
   if (!readAccount()) {
-    setTimeout(function () { window.location.href = 'https://cheque.up.railway.app/login.html'; }, 300);
+    setTimeout(function () {
+      if (!readAccount()) window.location.href = 'https://cheque.up.railway.app/login.html';
+    }, 800);
   }
 })();
