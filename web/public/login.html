@@ -129,6 +129,10 @@
     el.hidden = false;
   }
 
+    var isAndroidApp = !!(window.AndroidBridge &&
+    typeof window.AndroidBridge.saveAccount === 'function' &&
+    typeof window.AndroidBridge.openLocalApp === 'function');
+
   $('authForm').addEventListener('submit', function (event) {
     event.preventDefault();
     var email = $('email').value.trim();
@@ -136,12 +140,57 @@
     var name = $('name').value.trim();
     if (!email || !password) { showError('Enter your email and password.'); return; }
     if (mode === 'signup' && password.length < 8) {
-      showError('Use a password of 8 characters or more.');
-      return;
+      showError('Use a password of 8 characters or more.'); return;
     }
     $('submitBtn').disabled = true;
     $('submitBtn').textContent = mode === 'signup' ? 'Creating account…' : 'Logging in…';
     $('error').hidden = true;
+
+    // Running inside the Android app: get a bearer token and go back to the
+    // local, offline-first app instead of the web dashboard.
+    if (isAndroidApp) {
+      var server = 'https://cheque.up.railway.app';
+      var step = Promise.resolve();
+      if (mode === 'signup') {
+        step = fetch('/api/auth/signup', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ email: email, password: password, name: name })
+        }).then(function (res) {
+          return res.json().catch(function () { return {}; }).then(function (body) {
+            if (!res.ok) throw new Error((body && body.error) || 'Could not create account.');
+          });
+        });
+      }
+      step.then(function () {
+        return fetch('/api/auth/token', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ email: email, password: password })
+        });
+      }).then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (body) {
+          if (!res.ok) throw new Error((body && body.error) || 'Could not log in.');
+          if (!body.token) throw new Error('Could not log in.');
+          var acc = {
+            token: body.token,
+            email: (body.user && body.user.email) || email,
+            name: (body.user && body.user.name) || name,
+            server: server,
+            savedAt: Date.now()
+          };
+          if (!window.AndroidBridge.saveAccount(JSON.stringify(acc))) {
+            throw new Error('Could not store the sign-in on this phone.');
+          }
+          window.AndroidBridge.openLocalApp();
+        });
+      }).catch(function (err) {
+        showError(err && err.message ? err.message : 'No connection. Check your network and try again.');
+        $('submitBtn').disabled = false;
+        $('submitBtn').textContent = mode === 'signup' ? 'Create account' : 'Log in';
+      });
+      return;
+    }
 
     var url = mode === 'signup' ? '/api/auth/signup' : '/api/auth/login';
     fetch(url, {

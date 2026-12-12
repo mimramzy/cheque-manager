@@ -32,7 +32,7 @@
 
   function serverBase(value) {
     var s = String(value || '').trim().replace(/\/+$/, '');
-    if (!/^https?:\/\/[^\s/]+/i.test(s)) return '';
+    if (!/^https?:\/\/[^\/\s]+/i.test(s)) return '';
     return s;
   }
 
@@ -56,6 +56,8 @@
 
   var account = readAccount();
   var group, stateText, syncText, connectBtn, signOutHint, sheetBuilt = false;
+  var loginMode = 'login';
+  var loginRequired = false;
 
   function renderAccount() {
     if (!group) return;
@@ -94,7 +96,7 @@
 
     connectBtn.addEventListener('click', function () {
       if (readAccount()) signOut();
-      else openLogin();
+      else openLogin('login');
     });
     renderAccount();
   }
@@ -130,10 +132,32 @@
     cancel.type = 'button';
     cancel.id = 'cmLoginCancel';
     head.appendChild(cancel);
-    head.appendChild(el('p', 'sheet-title', 'Connect account'));
+    head.appendChild(el('p', 'sheet-title', 'Account'));
     head.appendChild(el('span'));
 
     var body = el('div', 'sheet-body');
+
+    // Tabs for signup / login.
+    var tabs = el('div', 'tabs');
+    tabs.style.display = 'grid';
+    tabs.style.gridTemplateColumns = '1fr 1fr';
+    tabs.style.gap = '4px';
+    tabs.style.background = 'var(--bg)';
+    tabs.style.border = '1px solid var(--line)';
+    tabs.style.borderRadius = '12px';
+    tabs.style.padding = '4px';
+    tabs.style.marginBottom = '16px';
+    var tabSignup = el('button', 'tab', 'Sign up');
+    tabSignup.type = 'button';
+    tabSignup.id = 'cmTabSignup';
+    var tabLogin = el('button', 'tab', 'Log in');
+    tabLogin.type = 'button';
+    tabLogin.id = 'cmTabLogin';
+    tabLogin.classList.add('active');
+    tabs.appendChild(tabSignup);
+    tabs.appendChild(tabLogin);
+    body.appendChild(tabs);
+
     function field(labelText, inputId, type, placeholder, autocomplete) {
       var label = el('label', 'field');
       label.appendChild(el('span', '', labelText));
@@ -146,50 +170,61 @@
       body.appendChild(label);
       return input;
     }
+    var nameField = field('Your name', 'cmName', 'text', 'Business or your name', 'name');
     var serverInput = field('Server address', 'cmServer', 'url', 'https://cheques.example.com', 'url');
     var emailInput = field('Email', 'cmEmail', 'email', 'you@example.com', 'username');
-    var passwordInput = field('Password', 'cmPassword', 'password', 'Your web password', 'current-password');
+    var passwordInput = field('Password', 'cmPassword', 'password', 'At least 8 characters', 'current-password');
+
     var error = el('p', 'form-error', '');
     error.id = 'cmLoginError';
     error.hidden = true;
     body.appendChild(error);
-    var submit = el('button', 'primary-btn', 'Connect');
+
+    var submit = el('button', 'primary-btn', 'Log in');
     submit.type = 'button';
     submit.id = 'cmLoginSubmit';
     body.appendChild(submit);
-    body.appendChild(el('p', 'hint', 'Use the address of the Cheque Manager web app. Nothing is uploaded until you press Connect.'));
+
+    body.appendChild(el('p', 'hint', 'Use the address of the Cheque Manager web app. Nothing is uploaded until you connect.'));
 
     sheet.appendChild(head);
     sheet.appendChild(body);
     overlay.appendChild(sheet);
     document.body.appendChild(overlay);
 
+    function setMode(mode) {
+      loginMode = mode;
+      var isSignup = mode === 'signup';
+      tabSignup.classList.toggle('active', isSignup);
+      tabLogin.classList.toggle('active', !isSignup);
+      nameField.parentElement.hidden = !isSignup;
+      submit.textContent = isSignup ? 'Create account' : 'Log in';
+      passwordInput.setAttribute('autocomplete', isSignup ? 'new-password' : 'current-password');
+      error.hidden = true;
+    }
+
+    tabSignup.addEventListener('click', function () { setMode('signup'); });
+    tabLogin.addEventListener('click', function () { setMode('login'); });
+
     cancel.addEventListener('click', closeLogin);
     overlay.addEventListener('click', function (e) {
-      if (e.target === overlay) closeLogin();
+      if (e.target === overlay && !loginRequired) closeLogin();
     });
+
     submit.addEventListener('click', function () {
-      connect(serverInput, emailInput, passwordInput, error, submit);
+      connect(serverInput, emailInput, passwordInput, nameField, error, submit);
     });
     passwordInput.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter') connect(serverInput, emailInput, passwordInput, error, submit);
+      if (e.key === 'Enter') connect(serverInput, emailInput, passwordInput, nameField, error, submit);
     });
+
+    // Start in login mode.
+    setMode('login');
   }
 
-  function openLogin() {
-    buildLoginSheet();
-    var acc = readAccount();
-    var server = document.getElementById('cmServer');
-    var email = document.getElementById('cmEmail');
-    var password = document.getElementById('cmPassword');
-    var error = document.getElementById('cmLoginError');
-    server.value = (acc && acc.server) || '';
-    email.value = (acc && acc.email) || '';
-    password.value = '';
-    error.hidden = true;
-    document.getElementById('cmLoginOverlay').hidden = false;
-    document.getElementById('cmLoginOverlay').scrollTop = 0;
-    setTimeout(function () { server.focus(); }, 50);
+  function openLogin(mode) {
+    // Open the web login page instead of asking for a server address.
+    window.location.href = 'https://cheque.up.railway.app/login.html';
   }
 
   function closeLogin() {
@@ -202,10 +237,11 @@
     error.hidden = false;
   }
 
-  function connect(serverInput, emailInput, passwordInput, error, submit) {
+  function connect(serverInput, emailInput, passwordInput, nameInput, error, submit) {
     var server = serverBase(serverInput.value);
     var email = String(emailInput.value || '').trim().toLowerCase();
     var password = passwordInput.value || '';
+    var name = nameInput ? String(nameInput.value || '').trim() : '';
     error.hidden = true;
     if (!server) {
       showError(error, 'Enter the web address, starting with https://');
@@ -219,36 +255,64 @@
       showError(error, 'Enter your password.');
       return;
     }
+    if (loginMode === 'signup' && password.length < 8) {
+      showError(error, 'Use a password of 8 characters or more.');
+      return;
+    }
+
     submit.disabled = true;
-    submit.textContent = 'Connecting…';
-    fetch(server + '/api/auth/token', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email: email, password: password })
-    }).then(function (res) {
-      return res.json().catch(function () { return {}; }).then(function (body) {
-        if (!res.ok) throw new Error(body.error || 'Could not connect.');
-        if (!body.token) throw new Error('Could not connect.');
-        var acc = {
-          token: body.token,
-          email: (body.user && body.user.email) || email,
-          name: (body.user && body.user.name) || '',
-          server: server,
-          savedAt: Date.now()
-        };
-        if (!writeAccount(acc)) throw new Error('Could not store the sign-in on this phone.');
-        account = acc;
-        passwordInput.value = '';
-        closeLogin();
-        renderAccount();
-        if (typeof window.cmSyncNow === 'function') window.cmSyncNow();
-        if (typeof toast === 'function') toast('Connected as ' + acc.email);
+    submit.textContent = loginMode === 'signup' ? 'Creating account…' : 'Connecting…';
+
+    function finishWithToken() {
+      fetch(server + '/api/auth/token', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: email, password: password })
+      }).then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (body) {
+          if (!res.ok) throw new Error(body.error || 'Could not connect.');
+          if (!body.token) throw new Error('Could not connect.');
+          var acc = {
+            token: body.token,
+            email: (body.user && body.user.email) || email,
+            name: (body.user && body.user.name) || name,
+            server: server,
+            savedAt: Date.now()
+          };
+          if (!writeAccount(acc)) throw new Error('Could not store the sign-in on this phone.');
+          account = acc;
+          passwordInput.value = '';
+          closeLogin();
+          renderAccount();
+          if (typeof window.cmSyncNow === 'function') window.cmSyncNow();
+          if (typeof toast === 'function') toast('Connected as ' + acc.email);
+        });
       });
+    }
+
+    var promise;
+    if (loginMode === 'signup') {
+      promise = fetch(server + '/api/auth/signup', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: email, password: password, name: name })
+      }).then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (body) {
+          if (!res.ok) throw new Error(body.error || 'Could not create account.');
+          return body;
+        });
+      });
+    } else {
+      promise = Promise.resolve({});
+    }
+
+    promise.then(function () {
+      return finishWithToken();
     }).catch(function (err) {
       showError(error, err && err.message ? err.message : 'No connection. Try again.');
     }).then(function () {
       submit.disabled = false;
-      submit.textContent = 'Connect';
+      submit.textContent = loginMode === 'signup' ? 'Create account' : 'Log in';
     });
   }
 
@@ -265,4 +329,10 @@
 
   buildSection();
   window.cmAccountRefresh = renderAccount;
+  window.cmOpenLogin = openLogin;
+
+  // On first load with no account, open the web login page.
+  if (!readAccount()) {
+    setTimeout(function () { window.location.href = 'https://cheque.up.railway.app/login.html'; }, 300);
+  }
 })();

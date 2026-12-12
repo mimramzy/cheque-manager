@@ -233,7 +233,15 @@ public class MainActivity extends Activity {
         });
         webView.setBackgroundColor(0xFFF5F7FA);
         webView.addJavascriptInterface(new Bridge(), "AndroidBridge");
-        webView.loadUrl("file:///android_asset/index.html");
+        // Open the web login page on the first run, before any account is stored.
+        // Once an account exists, the app opens straight into the local dashboard.
+        SharedPreferences accountPrefs = getSharedPreferences(ACCOUNT_PREFS, Context.MODE_PRIVATE);
+        String storedAccount = accountPrefs.getString("account", "");
+        if (storedAccount == null || storedAccount.isEmpty()) {
+            webView.loadUrl("https://cheque.up.railway.app/login.html");
+        } else {
+            webView.loadUrl("file:///android_asset/index.html");
+        }
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -843,6 +851,16 @@ public class MainActivity extends Activity {
         public void clearAccount() {
             SharedPreferences prefs = getSharedPreferences(ACCOUNT_PREFS, Context.MODE_PRIVATE);
             prefs.edit().remove("account").commit();
+        }
+
+        @JavascriptInterface
+        public void openLocalApp() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    if (webView != null) webView.loadUrl("file:///android_asset/index.html");
+                }
+            });
         }
 
         @JavascriptInterface
