@@ -5,6 +5,17 @@
   var user = window.__CM_USER__ || null;
   if (!user) return;
 
+  // Use the account name as the business name when none is set yet.
+  document.addEventListener('DOMContentLoaded', function () {
+    if (state.settings && !String(state.settings.businessName || '').trim() && user.name) {
+      state.settings.businessName = user.name;
+      state.settingsAt = Math.max(Number(state.settingsAt) || 0, Date.now());
+      if (typeof window.cmCloudPush === 'function') window.cmCloudPush();
+      if (typeof updateEyebrow === 'function') updateEyebrow();
+      if (typeof render === 'function') render();
+    }
+  });
+
   /* ---------- web wording on the shared client ---------- */
   if (window.I18N && I18N.en) {
     I18N.en.remindersHint = 'Each cheque shows the days left until its due date.';

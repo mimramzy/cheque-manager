@@ -112,6 +112,7 @@
     }
     var oldSort = payload && payload.settings ? payload.settings.sort : null;
     applyData(payload);
+    if (window.cmAfterLoad) window.cmAfterLoad();
     if (oldSort && oldSort !== state.settings.sort) persist();
   }
 

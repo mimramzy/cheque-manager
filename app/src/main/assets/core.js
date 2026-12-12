@@ -385,9 +385,18 @@
 
   function setDashFilter(key) {
     if (!DASH_LABELS.hasOwnProperty(key)) return;
-    state.dash = state.dash === key ? null : key;
+    var turningOff = (state.dash === key);
+    state.dash = turningOff ? null : key;
     if (state.dash) {
       state.filter = 'all';
+      state.direction = 'all';
+      state.query = '';
+      state.settings.filters = clone(EMPTY_FILTERS);
+      state.statusMenuId = null;
+      if ($('search')) $('search').value = '';
+      if ($('clearSearch')) $('clearSearch').hidden = true;
+    } else if (turningOff) {
+      state.filter = 'pending';
       state.direction = 'all';
       state.query = '';
       state.settings.filters = clone(EMPTY_FILTERS);
