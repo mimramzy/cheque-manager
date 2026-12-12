@@ -82,15 +82,15 @@ public class MainActivity extends Activity {
     // The signed-in account and its app token. Kept apart from the cheques and
     // never exposed to the page's localStorage.
     private static final String ACCOUNT_PREFS = "cheque_account";
-    private static final int PDF_PAGE_W = 595;
-    private static final int PDF_PAGE_H = 842;
-    private static final int PDF_MARGIN = 36;
+    private static final int PDF_PAGE_W = 420;
+    private static final int PDF_PAGE_H = 595;
+    private static final int PDF_MARGIN = 24;
     private static final int PDF_CONTENT_W = PDF_PAGE_W - PDF_MARGIN * 2;
-    private static final int PDF_ROW_H = 26;
-    private static final int COL_PARTNER = PDF_MARGIN + 100;
-    private static final int COL_AMOUNT = PDF_MARGIN + 260;
-    private static final int COL_STATUS = PDF_MARGIN + 350;
-    private static final int COL_BANK = PDF_MARGIN + 410;
+    private static final int PDF_ROW_H = 24;
+    private static final int COL_PARTNER = PDF_MARGIN + 60;
+    private static final int COL_AMOUNT = PDF_MARGIN + 180;
+    private static final int COL_STATUS = PDF_MARGIN + 200;
+    private static final int COL_BANK = PDF_MARGIN + 260;
 
     // Alarms, widget refresh and backups re-read the whole data set, so they run
     // on one background thread and never on the WebView thread.

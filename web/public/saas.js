@@ -309,7 +309,7 @@
       'td{padding:7px 6px;border-bottom:1px solid #EEF2F7;}' +
       '.num{text-align:right;font-variant-numeric:tabular-nums;}' +
       '.empty{text-align:center;color:#5C6B7D;padding:24px;}' +
-      '@media print{body{margin:12mm;} .totals{page-break-inside:avoid;} tr{page-break-inside:avoid;}}' +
+      '@page{size:A5;margin:10mm;} @media print{body{margin:0;} .totals{page-break-inside:avoid;} tr{page-break-inside:avoid;}}' +
       '</style></head><body>' +
       (business ? '<h1>' + escapeHtml(business) + '</h1>' : '') +
       '<h2>' + escapeHtml(t('reportTitle')) + '</h2>' +
