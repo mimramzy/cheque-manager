@@ -362,7 +362,7 @@
 
   /* ---------- dashboard boxes ---------- */
   var DASH_LABELS = {
-    due7: 'statDueLabel', overdue: 'statOverdueLabel',
+    due7: 'statDueLabel', overdue: 'statOverdueLabel', cleared: 'statClearedLabel',
     next30: 'next30', next60: 'next60', next90: 'next90'
   };
 
@@ -374,6 +374,7 @@
     var cur = state.settings.currency;
     if ((c.currency || cur) !== cur) return false;
     if ((c.direction || 'out') !== 'out') return false;
+    if (state.dash === 'cleared') return c.status === 'cleared';
     if (c.status !== 'pending') return false;
     if (state.dash === 'overdue') return isOverdue(c);
     var days = daysUntil(c.dueDate);

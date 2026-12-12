@@ -37,6 +37,11 @@
         <p class="outstanding-sub" id="consolidatedLine" hidden></p>
       </div>
       <div class="header-actions">
+        <button class="icon-btn" id="calendarBtn" aria-label="Calendar" data-i18n-aria="calendar">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+            <rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/>
+          </svg>
+        </button>
         <button class="add-btn" id="addBtn" aria-label="New cheque" data-i18n-aria="newCheque">
           <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
             <path d="M12 5v14M5 12h14"/>
@@ -60,11 +65,9 @@
         <span class="stat-label" data-i18n="statOverdueLabel">Overdue</span>
         <span class="stat-value warn" id="statOverdue">—</span>
       </button>
-      <button type="button" class="stat cal-stat" id="calendarBtn">
-        <span class="stat-label" data-i18n="calendar">Calendar</span>
-        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
-          <rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/>
-        </svg>
+      <button type="button" class="stat" data-dash="cleared" aria-pressed="false">
+        <span class="stat-label" data-i18n="statClearedLabel">Cleared</span>
+        <span class="stat-value ok" id="statCleared">—</span>
       </button>
       <button type="button" class="stat" data-dash="next30" aria-pressed="false">
         <span class="stat-label" data-i18n="next30">Next 30 days</span>
